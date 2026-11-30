@@ -79,7 +79,7 @@ import { RecoveringNonceManager } from './nonce-recovery';
 export const createJsonProvider = (
   operatorPrivateKey: string, ethereumRPCUrl: string, useNonceManager: boolean = true
 ): { provider: Provider, signer: Signer } => {
-  const provider = new JsonRpcProvider(ethereumRPCUrl);
+  const provider = new JsonRpcProvider(ethereumRPCUrl, undefined, { cacheTimeout: -1 });
   let signer: Signer;
   if (useNonceManager) {
     signer = new RecoveringNonceManager(new Wallet(operatorPrivateKey)).connect(provider);

@@ -7,7 +7,7 @@ const signers = new Map<string, Signer>();
 export function pooledProvider(rpcUrl: string): Provider {
   let provider = providers.get(rpcUrl);
   if (!provider) {
-    provider = new JsonRpcProvider(rpcUrl);
+    provider = new JsonRpcProvider(rpcUrl, undefined, { cacheTimeout: -1 });
     providers.set(rpcUrl, provider);
   }
   return provider;
