@@ -37,7 +37,7 @@ const namedVenue = { name: "Desk", listedAddress: VENUE_ADDRESS, venue: venue as
 const getAsset = jest.fn().mockResolvedValue({ contract_address: "0x" + "99".repeat(20), decimals: 2, token_standard: "CUSTODY_CONTRACT_TEST" });
 const getNetwork = jest.fn().mockResolvedValue({ chainId: CHAIN_ID });
 
-function service(swapVenue?: typeof namedVenue | NamedSwapVenue[]): CustodyTokenService {
+function service(swapVenue?: typeof namedVenue | NamedSwapVenue[], reportCapabilities = false): CustodyTokenService {
   const addresses: Record<string, string> = { [A_FINID]: A_ADDRESS, [B_FINID]: B_ADDRESS };
   const accountMapping = { resolveAccount: async (finId: string) => addresses[finId] } as any;
   const custodyProvider = {
@@ -47,6 +47,7 @@ function service(swapVenue?: typeof namedVenue | NamedSwapVenue[]): CustodyToken
     logger, custodyProvider, wallet(ESCROW_ADDRESS), { getNetwork } as any, accountMapping,
     { getAsset, saveAsset: async () => {} } as any, wallet(ESCROW_ADDRESS),
     Array.isArray(swapVenue) ? swapVenue : swapVenue ? [swapVenue] : [],
+    reportCapabilities,
   );
 }
 
@@ -144,8 +145,8 @@ describe("CustodyTokenService swap contract", () => {
     expect(getNetwork).not.toHaveBeenCalled();
   });
 
-  test.each([1, 2])("a swap without a contract is refused before any chain call (%s receipts)", async (receipts) => {
-    const result = await swap(service(namedVenue), exCtx(), receipts);
+  test.each([1, 2])("with reporting on, a swap without a contract is refused before any chain call (%s receipts)", async (receipts) => {
+    const result = await swap(service(namedVenue, true), exCtx(), receipts);
 
     expect(result.type).toBe("failure");
     expect(result.error.message).toBe("no contract named for SWAP, which this adapter runs only through a listed contract");
@@ -202,9 +203,9 @@ describe("CustodyTokenService with several swap venues", () => {
     expect(called(swaps)).toEqual(expected);
   });
 
-  test.each([1, 2])("a swap with no contract is refused and no venue runs (%s receipts)", async (receipts) => {
+  test.each([1, 2])("with reporting on, a swap with no contract is refused and no venue runs (%s receipts)", async (receipts) => {
     const { list, swaps } = venues();
-    const result = await swap(service(list), exCtx(), receipts);
+    const result = await swap(service(list, true), exCtx(), receipts);
 
     expect(result.type).toBe("failure");
     expect(result.error.message).toContain("no contract named for SWAP");

@@ -368,7 +368,7 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
       if (this.swapVenues.length === 0) {
         return failedSwapOperation(1, "Swap is not supported: no swap venue is configured");
       }
-      const picked = pickVenue(exCtx, this.swapVenues, await this.chainId());
+      const picked = pickVenue(exCtx, this.swapVenues, await this.chainId(), this.getCapabilities !== undefined);
       if ("error" in picked) {
         return failedSwapOperation(1, picked.error);
       }
@@ -437,7 +437,7 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
       if (this.swapVenues.length === 0) {
         return failedSwapOperation(1, "Swap is not supported: no swap venue is configured");
       }
-      const picked = pickVenue(exCtx, this.swapVenues, await this.chainId());
+      const picked = pickVenue(exCtx, this.swapVenues, await this.chainId(), this.getCapabilities !== undefined);
       if ("error" in picked) {
         return failedSwapOperation(1, picked.error);
       }

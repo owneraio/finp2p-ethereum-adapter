@@ -45,14 +45,14 @@ describe("Permit2 swap venue configuration", () => {
 
   test("a requested Permit2Swap contract is matched by address", () => {
     const venues = detectSwapVenues({ [LIST]: SWAP_A });
-    const picked = pickVenue({ contract: `eip155:31337:${getAddress(SWAP_A)}` } as any, venues, 31337n);
+    const picked = pickVenue({ contract: `eip155:31337:${getAddress(SWAP_A)}` } as any, venues, 31337n, true);
     expect(picked).toEqual({ venue: venues[0].venue });
   });
 
   test("Permit2 itself is not a listed swap contract", () => {
     const venues = detectSwapVenues({ [LIST]: SWAP_A });
     const requested = `eip155:31337:${getAddress(PERMIT2_ADDRESS)}`;
-    expect(pickVenue({ contract: requested } as any, venues, 31337n))
+    expect(pickVenue({ contract: requested } as any, venues, 31337n, true))
       .toEqual({ error: `contract ${requested} is not available for SWAP on this adapter` });
   });
 
@@ -100,7 +100,7 @@ describe("Permit2 venues in finp2p-contract mode", () => {
       .find((c) => c.instruction === "INSTRUCTION_SWAP")!;
     expect(swap.contracts!.map((c) => c.address)).toEqual([`eip155:31337:${getAddress(ALLOWANCE)}`]);
     const requested = `eip155:31337:${getAddress(SWAP_A)}`;
-    expect(pickVenue({ contract: requested } as any, venues, 31337n))
+    expect(pickVenue({ contract: requested } as any, venues, 31337n, true))
       .toEqual({ error: `contract ${requested} is not available for SWAP on this adapter` });
   });
 

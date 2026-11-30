@@ -133,18 +133,19 @@ export class CustodyTokenService implements TokenService, EscrowService, HealthS
 
   /**
    * The venue for a swap: the one whose listed address the request names, or an
-   * error before any chain call. A request that names no contract is refused:
-   * swap runs only through a listed venue.
+   * error before any chain call. A request that names no contract runs on the
+   * first venue, or is refused when capability reporting is on.
    */
   private async pickSwapVenue(exCtx: ExecutionContext | undefined): Promise<{ venue: SwapVenue } | { error: string }> {
     const requested = exCtx?.contract;
     if (requested === undefined) {
-      return { error: this.swapVenues.length === 0 ? 'Swap is not supported: no swap venue is configured' : contractRequired('SWAP') };
+      if (this.swapVenues.length === 0) return { error: 'Swap is not supported: no swap venue is configured' };
+      return this.getCapabilities ? { error: contractRequired('SWAP') } : { venue: this.swapVenues[0].venue };
     }
     if (this.swapVenues.length === 0) return { error: contractUnavailable(requested, 'SWAP') };
     try {
       const { chainId } = await this.readProvider.getNetwork();
-      return pickVenue(exCtx, this.swapVenues, chainId);
+      return pickVenue(exCtx, this.swapVenues, chainId, this.getCapabilities !== undefined);
     } catch (e) {
       return { error: `${e}` };
     }

@@ -39,7 +39,7 @@ const allowanceVenue = () => {
 const VENUE_CONTEXT = { planId: "p", sequence: 1, contract: `eip155:${CHAIN_ID}:${getAddress(SWAP_ADDRESS)}` } as any;
 const named = (venue: any) => [{ name: "Desk", listedAddress: SWAP_ADDRESS, venue }];
 
-const custody = (venue: any) => {
+const custody = (venue: any, reporting = false, venues: any[] = named(venue)) => {
   const addresses: Record<string, string> = { [A_FINID]: A_ADDRESS, [B_FINID]: B_ADDRESS };
   return new CustodyTokenService(
     logger,
@@ -47,11 +47,11 @@ const custody = (venue: any) => {
     undefined, { getNetwork: async () => ({ chainId: CHAIN_ID }) } as any,
     { resolveAccount: async (finId: string) => addresses[finId] } as any,
     { getAsset: async () => ({ contract_address: TOKEN, decimals: 2, token_standard: "ERC20" }), saveAsset: async () => {} } as any,
-    undefined, named(venue),
+    undefined, venues, reporting,
   );
 };
 
-const onchain = (venue: any) => {
+const onchain = (venue: any, reporting = false, venues: any[] = named(venue)) => {
   const addresses: Record<string, string> = { [A_FINID]: A_ADDRESS, [B_FINID]: B_ADDRESS };
   const contract = {
     provider: { getNetwork: async () => ({ chainId: CHAIN_ID }) },
@@ -59,7 +59,7 @@ const onchain = (venue: any) => {
     finP2PContractAddress: "0x" + "aa".repeat(20),
     getCredentialAddress: async (finId: string) => addresses[finId],
   };
-  const svc = new OnChainTokenService(contract as any, undefined, new InMemoryExecDetailsStore(), undefined, undefined, "ERC20", named(venue));
+  const svc = new OnChainTokenService(contract as any, undefined, new InMemoryExecDetailsStore(), undefined, undefined, "ERC20", venues, reporting);
   jest.spyOn(svc as any, "toSwapIntent").mockImplementation(async (operationId: any, _a: any, _s: any, deadline: any) => ({
     operationId,
     give: { token: TOKEN, party: A_ADDRESS, amount: 100n },
@@ -125,5 +125,55 @@ describe.each(services)("%s swap after the deadline", (_service, build) => {
       expect(result.type).toBe("success");
       expect(swap).toHaveBeenCalledTimes(receipts);
     });
+  });
+});
+
+describe.each([
+  ["custody", custody],
+  ["on-chain", onchain],
+])("%s swap that names no contract", (_service, build) => {
+  const SECOND_ADDRESS = "0x" + "ee".repeat(20);
+  const setup = (reporting: boolean) => {
+    const first = allowanceVenue();
+    const second = { venue: new AllowanceSwapVenue(SECOND_ADDRESS) };
+    const secondSwap = jest.spyOn(second.venue, "swap").mockResolvedValue(executed);
+    const venues = [
+      { name: "First", listedAddress: SWAP_ADDRESS, venue: first.venue },
+      { name: "Second", listedAddress: SECOND_ADDRESS, venue: second.venue },
+    ];
+    return { svc: build(first.venue, reporting, venues), firstSwap: first.swap, secondSwap };
+  };
+  const noContext = { planId: "p", sequence: 1 } as any;
+
+  describe.each([[1], [2]])("with %d receipt(s)", (receipts) => {
+    test("reporting off runs the first configured venue only", async () => {
+      const { svc, firstSwap, secondSwap } = setup(false);
+
+      const result: any = await svc.swap("ik", "n", "op", asset, settlement, receipts, FUTURE, noContext);
+
+      expect(result.type).toBe("success");
+      expect(firstSwap).toHaveBeenCalledTimes(receipts);
+      expect(secondSwap).not.toHaveBeenCalled();
+    });
+
+    test("reporting on refuses it and runs no venue", async () => {
+      const { svc, firstSwap, secondSwap } = setup(true);
+
+      const result: any = await svc.swap("ik", "n", "op", asset, settlement, receipts, FUTURE, noContext);
+
+      expect(result.type).toBe("failure");
+      expect(result.error.message).toBe("no contract named for SWAP, which this adapter runs only through a listed contract");
+      expect(firstSwap).not.toHaveBeenCalled();
+      expect(secondSwap).not.toHaveBeenCalled();
+    });
+  });
+
+  test("reporting off with no venue configured says swap is not supported", async () => {
+    const svc = build(undefined, false, []);
+
+    const result: any = await svc.swap("ik", "n", "op", asset, settlement, 2, FUTURE, noContext);
+
+    expect(result.type).toBe("failure");
+    expect(result.error.message).toBe("Swap is not supported: no swap venue is configured");
   });
 });

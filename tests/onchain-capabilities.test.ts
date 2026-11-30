@@ -3,7 +3,7 @@ import { OnChainTokenService, InMemoryExecDetailsStore } from "../src/services/o
 import { getAddress } from "ethers";
 import { contractAddress } from "@owneraio/adapter-tests";
 import { onChainCapabilities, operatorContractError, pickVenue, requestedEvmAddress } from "../src/services/onchain/capabilities";
-import { detectSwapVenues, venuesFromConfig, VENUE_NAME_PATTERN } from "../src/swap-venues";
+import { detectSwapVenues, NamedSwapVenue, venuesFromConfig, VENUE_NAME_PATTERN } from "../src/swap-venues";
 
 jest.mock("../src/nonce-recovery", () => ({
   ...jest.requireActual("../src/nonce-recovery"),
@@ -188,21 +188,24 @@ describe("pickVenue", () => {
   const venues = [venue(VENUE_A), venue(VENUE_B)];
   const ex = (contract?: string) => ({ planId: "p", sequence: 1, contract }) as any;
 
-  test("no contract is refused, not defaulted to the first venue", () => {
-    expect(pickVenue(ex(), venues, CHAIN_ID)).toEqual({ error: "no contract named for SWAP, which this adapter runs only through a listed contract" });
+  const NO_CONTRACT_REFUSAL = "no contract named for SWAP, which this adapter runs only through a listed contract";
+  const noContract: Array<[string, boolean, NamedSwapVenue[], object]> = [
+    ["reporting on refuses it", true, venues, { error: NO_CONTRACT_REFUSAL }],
+    ["reporting off runs the first venue", false, venues, { venue: venues[0].venue }],
+    ["reporting on with no venue says no venue is configured", true, [], { error: "no swap venue is configured" }],
+    ["reporting off with no venue says no venue is configured", false, [], { error: "no swap venue is configured" }],
+  ];
+  test.each(noContract)("a request with no contract: %s", (_name, requireContract, list, expected) => {
+    expect(pickVenue(ex(), list, CHAIN_ID, requireContract)).toEqual(expected);
   });
 
-  test("no contract and no venue says no venue is configured", () => {
-    expect(pickVenue(ex(), [], CHAIN_ID)).toEqual({ error: "no swap venue is configured" });
+  test.each([true, false])("a listed contract picks that venue (requireContract %s)", (requireContract) => {
+    expect(pickVenue(ex(caip10(getAddress(VENUE_B))), venues, CHAIN_ID, requireContract)).toEqual({ venue: venues[1].venue });
   });
 
-  test("a listed contract picks that venue", () => {
-    expect(pickVenue(ex(caip10(getAddress(VENUE_B))), venues, CHAIN_ID)).toEqual({ venue: venues[1].venue });
-  });
-
-  test("another spelling of a listed contract picks that venue", () => {
+  test.each([true, false])("another spelling of a listed contract picks that venue (requireContract %s)", (requireContract) => {
     const requested = caip10(upper(VENUE_B), CHAIN_ID, "EIP155");
-    expect(pickVenue(ex(requested), venues, CHAIN_ID)).toEqual({ venue: venues[1].venue });
+    expect(pickVenue(ex(requested), venues, CHAIN_ID, requireContract)).toEqual({ venue: venues[1].venue });
   });
 
   const refused: Array<[string, string]> = [
@@ -211,7 +214,7 @@ describe("pickVenue", () => {
     ["a bare listed address", VENUE_A],
   ];
   test.each(refused)("%s is an error naming the contract and SWAP", (_name, requested) => {
-    expect(pickVenue(ex(requested), venues, CHAIN_ID)).toEqual({ error: `contract ${requested} is not available for SWAP on this adapter` });
+    expect(pickVenue(ex(requested), venues, CHAIN_ID, false)).toEqual({ error: `contract ${requested} is not available for SWAP on this adapter` });
   });
 });
 
@@ -346,9 +349,9 @@ describe("OnChainTokenService capabilities", () => {
     expect(JSON.stringify(result)).toContain(`contract ${caip10(OTHER)} is not available for SWAP on this adapter`);
   });
 
-  test("swap with no contract fails before any venue call, even with venues configured", async () => {
+  test("swap with no contract fails before any venue call when reporting is on", async () => {
     const swapSpy = jest.fn();
-    const svc = service(contractMock(), false, [{ ...venue(VENUE_A), venue: { venueAddress: VENUE_A, swap: swapSpy } }]);
+    const svc = service(contractMock(), true, [{ ...venue(VENUE_A), venue: { venueAddress: VENUE_A, swap: swapSpy } }]);
     const result: any = await svc.swap("ik", "n", "op", {} as any, {} as any, 2, 0, { planId: "p", sequence: 1 } as any);
 
     expect(result.type).toBe("failure");

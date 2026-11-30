@@ -108,14 +108,24 @@ export const operatorContractError = (
   return contractUnavailable(requested, instruction.replace("INSTRUCTION_", ""));
 };
 
+/**
+ * The venue for a swap: the one whose listed address the request names. A
+ * request that names no contract runs on the first venue unless the adapter
+ * reports capabilities (`requireContract`), where swap is listed as non-native
+ * and such a request is refused.
+ */
 export const pickVenue = (
   exCtx: ExecutionContext | undefined,
   venues: NamedSwapVenue[],
   chainId: bigint,
+  requireContract: boolean,
 ): { venue: SwapVenue } | { error: string } => {
   const requested = exCtx?.contract;
   if (requested === undefined) {
-    return { error: venues.length > 0 ? contractRequired("SWAP") : "no swap venue is configured" };
+    if (venues.length === 0) {
+      return { error: "no swap venue is configured" };
+    }
+    return requireContract ? { error: contractRequired("SWAP") } : { venue: venues[0].venue };
   }
   const found = venues.find((candidate) => isRequestedContract(requested, chainId, candidate.listedAddress));
   return found ? { venue: found.venue } : { error: contractUnavailable(requested, "SWAP") };
