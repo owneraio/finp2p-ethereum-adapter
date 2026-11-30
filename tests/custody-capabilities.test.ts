@@ -46,14 +46,18 @@ describe("custodyCapabilities", () => {
     const list = custodyCapabilities(CHAIN_ID, wallets, []);
 
     expect(names(list).sort()).toEqual([...expected].sort());
-    list.forEach((c) => expect(c.contracts).toBeUndefined());
+    list.forEach((c) => expect(c).toEqual({ instruction: c.instruction, native: true }));
   });
 
   test("SWAP appears only with a venue and lists every venue in order", () => {
     const withVenues = custodyCapabilities(CHAIN_ID, { issuer: true, escrow: true }, [venue(VENUE_B), venue(VENUE_A)]);
     const swap = withVenues.filter((c) => c.instruction === "INSTRUCTION_SWAP");
 
-    expect(swap).toEqual([{ instruction: "INSTRUCTION_SWAP", contracts: [listed(VENUE_B), listed(VENUE_A)] }]);
+    expect(swap).toEqual([{ instruction: "INSTRUCTION_SWAP", native: false, contracts: [listed(VENUE_B), listed(VENUE_A)] }]);
+    withVenues.filter((c) => c.instruction !== "INSTRUCTION_SWAP").forEach((c) => {
+      expect(c.native).toBe(true);
+      expect(c.contracts).toBeUndefined();
+    });
     expect(names(custodyCapabilities(CHAIN_ID, { issuer: true, escrow: true }, []))).not.toContain("INSTRUCTION_SWAP");
   });
 
@@ -109,6 +113,10 @@ describe("CustodyTokenService capability reporting", () => {
     expect(names(full).sort()).toEqual([...ALWAYS, ...ISSUER_ROW, ...ESCROW_ROWS, "INSTRUCTION_SWAP"].sort());
     expect(full.find((c) => c.instruction === "INSTRUCTION_SWAP")!.contracts).toEqual([listed(VENUE_A), listed(VENUE_B)]);
     expect(names(bare).sort()).toEqual([...ALWAYS].sort());
+    expect(full.map((c) => [c.instruction, c.native])).toEqual(
+      full.map((c) => [c.instruction, c.instruction !== "INSTRUCTION_SWAP"]),
+    );
+    expect(bare.every((c) => c.native === true)).toBe(true);
   });
 
   test("an unknown asset is an AssetNotFoundError", async () => {

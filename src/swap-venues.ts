@@ -123,9 +123,9 @@ const rejectClashes = (venues: NamedSwapVenue[]): void => {
 };
 
 /**
- * Swap venues: allowance venues first, then Permit2 venues. Custody providers
- * use the first venue, and a swap with no contract requested runs on it. The
- * plural allowance variable wins over the singular one. Entries of both lists
+ * Swap venues: allowance venues first, then Permit2 venues. A swap runs on the
+ * venue its request names; a request naming none is refused. The plural
+ * allowance variable wins over the singular one. Entries of both lists
  * are `0xaddress` or `Name=0xaddress`; addresses (any letter case) and names
  * must be unique across both lists.
  */

@@ -1,5 +1,5 @@
 import winston from "winston";
-import { parseUnits } from "ethers";
+import { getAddress, parseUnits } from "ethers";
 import { TokenStandard } from "@owneraio/finp2p-ethereum-adapter-contract";
 import { tokenStandardRegistry } from "../src/integrations/token-standards/registry";
 import { CustodyTokenService } from "../src/services/custody/token-service";
@@ -23,6 +23,7 @@ tokenStandardRegistry.register("CUSTODY_FOREIGN_TEST", custom);
 
 const venue = { venueAddress: "0x" + "dd".repeat(20), swap: jest.fn() };
 const namedVenue = { name: "Desk", listedAddress: "0x" + "dd".repeat(20), venue: venue as any };
+const VENUE_CONTEXT = { planId: "p", sequence: 1, contract: `eip155:31337:${getAddress(namedVenue.listedAddress)}` } as any;
 
 const LOCAL_ID = "bank-us:102:local";
 const FOREIGN_ID = "bank-eu:102:foreign";
@@ -48,7 +49,7 @@ const leg = (assetId: string, tokenId: string | undefined, standard: string | un
   }) as any;
 
 const swap = (svc: CustodyTokenService, asset: any, settlement: any, receipts = 2) =>
-  svc.swap("ik", "n", "op", asset, settlement, receipts, 0, undefined) as Promise<any>;
+  svc.swap("ik", "n", "op", asset, settlement, receipts, 0, VENUE_CONTEXT) as Promise<any>;
 
 beforeEach(() => {
   jest.clearAllMocks();

@@ -50,6 +50,7 @@ describe("onChainCapabilities", () => {
     expect(instructions.slice(0, 6)).toEqual(OPERATOR_INSTRUCTIONS);
     expect(instructions.includes("INSTRUCTION_MOVE")).toBe(false);
     list.slice(0, 6).forEach((c) => {
+      expect(c.native).toBe(true);
       expect(c.contracts).toEqual([listed(OPERATOR)]);
     });
     if (venueAddresses.length === 0) {
@@ -57,6 +58,7 @@ describe("onChainCapabilities", () => {
     } else {
       expect(instructions).toHaveLength(7);
       expect(list[6].instruction).toBe("INSTRUCTION_SWAP");
+      expect(list[6].native).toBe(false);
       expect(list[6].contracts).toEqual(venueAddresses.map(listed));
     }
   });
@@ -186,8 +188,12 @@ describe("pickVenue", () => {
   const venues = [venue(VENUE_A), venue(VENUE_B)];
   const ex = (contract?: string) => ({ planId: "p", sequence: 1, contract }) as any;
 
-  test("no contract picks the first venue", () => {
-    expect(pickVenue(ex(), venues, CHAIN_ID)).toEqual({ venue: venues[0].venue });
+  test("no contract is refused, not defaulted to the first venue", () => {
+    expect(pickVenue(ex(), venues, CHAIN_ID)).toEqual({ error: "no contract named for SWAP, which this adapter runs only through a listed contract" });
+  });
+
+  test("no contract and no venue says no venue is configured", () => {
+    expect(pickVenue(ex(), [], CHAIN_ID)).toEqual({ error: "no swap venue is configured" });
   });
 
   test("a listed contract picks that venue", () => {
@@ -280,7 +286,9 @@ describe("OnChainTokenService capabilities", () => {
     const svc = service(contractMock(), true);
     const list = await svc.getCapabilities!(ASSET);
     expect(list.map((c) => c.instruction)).toContain("INSTRUCTION_SWAP");
+    expect(list[6].native).toBe(false);
     expect(list[6].contracts).toEqual([listed(VENUE_A)]);
+    expect(list.slice(0, 6).map((c) => c.native)).toEqual(Array(6).fill(true));
   });
 
   test("the chain id is read once and a failed read is retried", async () => {
@@ -336,6 +344,16 @@ describe("OnChainTokenService capabilities", () => {
 
     expect(result.type).toBe("failure");
     expect(JSON.stringify(result)).toContain(`contract ${caip10(OTHER)} is not available for SWAP on this adapter`);
+  });
+
+  test("swap with no contract fails before any venue call, even with venues configured", async () => {
+    const swapSpy = jest.fn();
+    const svc = service(contractMock(), false, [{ ...venue(VENUE_A), venue: { venueAddress: VENUE_A, swap: swapSpy } }]);
+    const result: any = await svc.swap("ik", "n", "op", {} as any, {} as any, 2, 0, { planId: "p", sequence: 1 } as any);
+
+    expect(result.type).toBe("failure");
+    expect(result.error.message).toBe("no contract named for SWAP, which this adapter runs only through a listed contract");
+    expect(swapSpy).not.toHaveBeenCalled();
   });
 
   test("the default venue is the first configured one", () => {

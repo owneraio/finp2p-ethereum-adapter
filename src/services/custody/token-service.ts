@@ -5,7 +5,7 @@ import {
   failedReceiptOperation, failedAssetCreation, failedSwapOperation,
   successfulSwapOperation
 } from '@owneraio/finp2p-nodejs-skeleton-adapter';
-import { contractUnavailable, custodyCapabilities, pickVenue } from '../onchain/capabilities';
+import { contractRequired, contractUnavailable, custodyCapabilities, pickVenue } from '../onchain/capabilities';
 import { NamedSwapVenue, checksOwnDeadline, settleSwaps } from '../../swap-venues';
 import winston from 'winston';
 import { isAddress, parseUnits, Provider, Signer, Wallet, ZeroAddress } from "ethers";
@@ -132,13 +132,15 @@ export class CustodyTokenService implements TokenService, EscrowService, HealthS
   }
 
   /**
-   * The venue for a swap: the one whose listed address the request names, the
-   * default when it names none, or an error before any chain call. A venue of
-   * undefined means none is configured.
+   * The venue for a swap: the one whose listed address the request names, or an
+   * error before any chain call. A request that names no contract is refused:
+   * swap runs only through a listed venue.
    */
-  private async pickSwapVenue(exCtx: ExecutionContext | undefined): Promise<{ venue: SwapVenue | undefined } | { error: string }> {
+  private async pickSwapVenue(exCtx: ExecutionContext | undefined): Promise<{ venue: SwapVenue } | { error: string }> {
     const requested = exCtx?.contract;
-    if (requested === undefined) return { venue: this.swapVenues[0]?.venue };
+    if (requested === undefined) {
+      return { error: this.swapVenues.length === 0 ? 'Swap is not supported: no swap venue is configured' : contractRequired('SWAP') };
+    }
     if (this.swapVenues.length === 0) return { error: contractUnavailable(requested, 'SWAP') };
     try {
       const { chainId } = await this.readProvider.getNetwork();

@@ -1,4 +1,5 @@
 import winston from "winston";
+import { getAddress } from "ethers";
 import { AllowanceSwapVenue } from "@owneraio/finp2p-ethereum-allowance-swap";
 import { Permit2SwapVenue } from "@owneraio/finp2p-ethereum-permit2-swap";
 import { OnChainTokenService, InMemoryExecDetailsStore } from "../src/services/onchain";
@@ -35,6 +36,7 @@ const allowanceVenue = () => {
   const swap = jest.spyOn(venue, "swap").mockResolvedValue(executed);
   return { venue, swap };
 };
+const VENUE_CONTEXT = { planId: "p", sequence: 1, contract: `eip155:${CHAIN_ID}:${getAddress(SWAP_ADDRESS)}` } as any;
 const named = (venue: any) => [{ name: "Desk", listedAddress: SWAP_ADDRESS, venue }];
 
 const custody = (venue: any) => {
@@ -69,8 +71,8 @@ const onchain = (venue: any) => {
 
 type Case = [string, (venue: any) => { swap: (receipts: number, deadline: number) => Promise<any> }];
 const services: Case[] = [
-  ["custody", (venue) => { const svc = custody(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, undefined) as Promise<any> }; }],
-  ["on-chain", (venue) => { const svc = onchain(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, undefined) as Promise<any> }; }],
+  ["custody", (venue) => { const svc = custody(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, VENUE_CONTEXT) as Promise<any> }; }],
+  ["on-chain", (venue) => { const svc = onchain(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, VENUE_CONTEXT) as Promise<any> }; }],
 ];
 
 describe("checksOwnDeadline", () => {

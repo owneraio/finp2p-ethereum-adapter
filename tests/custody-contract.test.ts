@@ -144,11 +144,22 @@ describe("CustodyTokenService swap contract", () => {
     expect(getNetwork).not.toHaveBeenCalled();
   });
 
-  test("a swap without a contract runs on the configured venue", async () => {
-    const result = await swap(service(namedVenue), exCtx());
+  test.each([1, 2])("a swap without a contract is refused before any chain call (%s receipts)", async (receipts) => {
+    const result = await swap(service(namedVenue), exCtx(), receipts);
 
-    expect(result.type).toBe("success");
-    expect(venue.swap).toHaveBeenCalledTimes(2);
+    expect(result.type).toBe("failure");
+    expect(result.error.message).toBe("no contract named for SWAP, which this adapter runs only through a listed contract");
+    expect(venue.swap).not.toHaveBeenCalled();
+    expect(getNetwork).not.toHaveBeenCalled();
+    expect(getAsset).not.toHaveBeenCalled();
+  });
+
+  test("a swap without a contract and with no venue configured says swap is not supported", async () => {
+    const result = await swap(service(), exCtx());
+
+    expect(result.type).toBe("failure");
+    expect(result.error.message).toBe("Swap is not supported: no swap venue is configured");
+    expect(getNetwork).not.toHaveBeenCalled();
   });
 });
 
@@ -191,12 +202,14 @@ describe("CustodyTokenService with several swap venues", () => {
     expect(called(swaps)).toEqual(expected);
   });
 
-  test.each([1, 2])("a swap with no contract runs the first venue (%s receipts)", async (receipts) => {
+  test.each([1, 2])("a swap with no contract is refused and no venue runs (%s receipts)", async (receipts) => {
     const { list, swaps } = venues();
     const result = await swap(service(list), exCtx(), receipts);
 
-    expect(result.type).toBe("success");
-    expect(called(swaps)).toEqual([receipts, 0, 0]);
+    expect(result.type).toBe("failure");
+    expect(result.error.message).toContain("no contract named for SWAP");
+    expect(called(swaps)).toEqual([0, 0, 0]);
+    expect(getNetwork).not.toHaveBeenCalled();
   });
 
   test.each([1, 2])("a contract matching no venue fails with no chain call (%s receipts)", async (receipts) => {

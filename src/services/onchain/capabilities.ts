@@ -16,6 +16,9 @@ export type OperatorInstruction = (typeof OPERATOR_INSTRUCTIONS)[number];
 
 const CAIP10_CONTRACT = /^([A-Za-z0-9-]{3,8}):([0-9]+):(0x[0-9a-fA-F]{40})$/;
 
+/** An instruction the adapter runs its own way, naming no contract. */
+const native = (instruction: OperatorInstruction): InstructionCapability => ({ instruction, native: true });
+
 const contractId = (chainId: bigint, address: string): ContractCapability => ({
   address: `eip155:${chainId}:${getAddress(address)}`,
   addressFormat: "caip10",
@@ -35,11 +38,11 @@ export const requestedEvmAddress = (requested: string, chainId: bigint): string 
 export const isRequestedContract = (requested: string, chainId: bigint, address: string): boolean =>
   requestedEvmAddress(requested, chainId)?.toLowerCase() === address.toLowerCase();
 
-/** The SWAP row listing every venue's address, or nothing when there is no venue. */
+/** The SWAP row listing every venue's address, or nothing when there is no venue. Swap runs only through a venue, so it is never native. */
 const swapCapabilities = (chainId: bigint, venues: NamedSwapVenue[]): InstructionCapability[] =>
   venues.length === 0
     ? []
-    : [{ instruction: "INSTRUCTION_SWAP", contracts: venues.map(({ listedAddress }) => contractId(chainId, listedAddress)) }];
+    : [{ instruction: "INSTRUCTION_SWAP", native: false, contracts: venues.map(({ listedAddress }) => contractId(chainId, listedAddress)) }];
 
 export const onChainCapabilities = (
   chainId: bigint,
@@ -48,6 +51,7 @@ export const onChainCapabilities = (
 ): InstructionCapability[] => [
   ...OPERATOR_INSTRUCTIONS.map((instruction) => ({
     instruction,
+    native: true,
     contracts: [contractId(chainId, operatorAddress)],
   })),
   ...swapCapabilities(chainId, venues),
@@ -56,7 +60,8 @@ export const onChainCapabilities = (
 /**
  * Capabilities of a custody adapter, which runs no contract of its own: ISSUE
  * needs an issuer wallet, HOLD, RELEASE and REVERT_HOLD need an escrow wallet,
- * and SWAP needs a venue. Only SWAP lists contracts.
+ * and SWAP needs a venue. Every instruction but SWAP is native and lists no
+ * contract; SWAP lists its venues only.
  */
 export const custodyCapabilities = (
   chainId: bigint,
@@ -76,7 +81,7 @@ export const custodyCapabilities = (
     }
   };
   return [
-    ...OPERATOR_INSTRUCTIONS.filter(available).map((instruction) => ({ instruction })),
+    ...OPERATOR_INSTRUCTIONS.filter(available).map(native),
     ...swapCapabilities(chainId, venues),
   ];
 };
@@ -84,6 +89,10 @@ export const custodyCapabilities = (
 /** The refusal for a requested contract an adapter cannot run; `instruction` is the name without its prefix, such as HOLD. */
 export const contractUnavailable = (contract: string, instruction: string): string =>
   `contract ${contract} is not available for ${instruction} on this adapter`;
+
+/** The refusal for a request that names no contract for an instruction the adapter runs only through one. */
+export const contractRequired = (instruction: string): string =>
+  `no contract named for ${instruction}, which this adapter runs only through a listed contract`;
 
 /** Returns an error message when the requested contract is not the operator on this chain, undefined otherwise. */
 export const operatorContractError = (
@@ -106,7 +115,7 @@ export const pickVenue = (
 ): { venue: SwapVenue } | { error: string } => {
   const requested = exCtx?.contract;
   if (requested === undefined) {
-    return venues.length > 0 ? { venue: venues[0].venue } : { error: "no swap venue is configured" };
+    return { error: venues.length > 0 ? contractRequired("SWAP") : "no swap venue is configured" };
   }
   const found = venues.find((candidate) => isRequestedContract(requested, chainId, candidate.listedAddress));
   return found ? { venue: found.venue } : { error: contractUnavailable(requested, "SWAP") };
