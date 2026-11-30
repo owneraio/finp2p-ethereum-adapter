@@ -327,7 +327,7 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
   }
 
   private async swapBothLegsViaVenue(swapVenue: SwapVenue, operationId: string, asset: SwapLeg,
-                                     settlement: SwapLeg, deadline: number, exCtx: ExecutionContext | undefined): Promise<SwapOperation> {
+                                     settlement: SwapLeg, deadline: number | undefined, exCtx: ExecutionContext | undefined): Promise<SwapOperation> {
     const intent = await this.toSwapIntent(operationId, asset, settlement, deadline);
     const [assetSubmission, settlementSubmission] = await Promise.all([
       swapVenue.swap(this.operatorWallet(), intent, spiLogger),
@@ -352,7 +352,7 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
   }
 
   private async swapBothLegs(operationId: string, asset: SwapLeg,
-                             settlement: SwapLeg, deadline: number, exCtx: ExecutionContext | undefined): Promise<SwapOperation> {
+                             settlement: SwapLeg, deadline: number | undefined, exCtx: ExecutionContext | undefined): Promise<SwapOperation> {
     try {
       if (!this.swapVenue) {
         return failedSwapOperation(1, "Swap is not supported: no swap venue is configured");
