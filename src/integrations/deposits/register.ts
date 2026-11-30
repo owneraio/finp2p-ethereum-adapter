@@ -2,7 +2,6 @@ import { IntegrationContext } from "../registry";
 import { registerWalletDeposit } from "./wallet-deposit";
 import { registerPullDeposit } from "./pull-deposit";
 import { registerOtaDeposit } from "./ota-deposit";
-import { registerDtccPlugin } from "./dtcc";
 import { registerCollateralPlugin } from "./collateral";
 
 /**
@@ -19,6 +18,5 @@ export function registerDeposits(ctx: IntegrationContext): void {
   registerWalletDeposit(ctx);
   registerPullDeposit(ctx);
   registerOtaDeposit(ctx);
-  registerDtccPlugin(ctx);
   registerCollateralPlugin(ctx);
 }

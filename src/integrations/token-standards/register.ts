@@ -5,7 +5,6 @@ import { CmtatTokenStandard, TokenStandardName as CMTAT_STANDARD } from "@ownera
 import { BenjiTokenStandard, TokenStandardName as BENJI_STANDARD } from "@owneraio/finp2p-ethereum-benji-plugin";
 import { AtsTokenStandard, TokenStandardName as HEDERA_ATS_STANDARD } from "@owneraio/finp2p-ethereum-hedera-plugin";
 import { OwneraCollateralTokenStandard, TokenStandardName as COLLATERAL_TOKEN_STANDARD } from "@owneraio/finp2p-ethereum-collateral";
-import { CollateralTokenStandard as DtccCollateralTokenStandard, TokenStandardName as DTCC_TOKEN_STANDARD } from "@owneraio/finp2p-ethereum-dtcc-plugin";
 import { ERC20TokenStandard, TokenStandardName as ERC20_STANDARD } from "@owneraio/finp2p-ethereum-erc20-plugin";
 import { HoldModel, tokenStandardRegistry } from "./registry";
 import { parseAtsWhitelistingMechanisms } from "./ats-policy";
@@ -99,13 +98,4 @@ export function registerTokenStandards(ctx: IntegrationContext): void {
   }
 
   // DTCC_COLLATERAL_ACCOUNT — gated on DTCC_PLUGIN_ENABLED.
-  if (process.env.DTCC_PLUGIN_ENABLED === "true") {
-    const operatorKey = process.env.OPERATOR_PRIVATE_KEY!;
-    const factoryAddress = process.env.FACTORY_ADDRESS ?? "";
-    const agentSigner = pooledSigner(localSubmitRpcUrl('OPERATOR_PRIVATE_KEY'), operatorKey);
-    const impl = new DtccCollateralTokenStandard(factoryAddress, provider, agentSigner);
-    if (register(DTCC_TOKEN_STANDARD, impl)) {
-      logger.info(`DTCC token standard '${DTCC_TOKEN_STANDARD}' registered`);
-    }
-  }
 }
