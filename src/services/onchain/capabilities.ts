@@ -1,5 +1,5 @@
 import { getAddress } from "ethers";
-import { ContractCapability, ExecutionContext, InstructionCapability } from "@owneraio/finp2p-nodejs-skeleton-adapter";
+import { ContractAddressFormat, ContractCapability, ExecutionContext, InstructionCapability } from "@owneraio/finp2p-nodejs-skeleton-adapter";
 import { SwapVenue } from "@owneraio/finp2p-ethereum-adapter-contract";
 import { NamedSwapVenue } from "../../swap-venues";
 
@@ -31,8 +31,18 @@ export const requestedEvmAddress = (requested: string, chainId: bigint): string 
   return match && match[1].toLowerCase() === "eip155" && match[2] === chainId.toString() ? match[3] : undefined;
 };
 
-/** True when the requested contract is `address` on this chain, the address in any letter case. */
-export const isRequestedContract = (requested: string, chainId: bigint, address: string): boolean =>
+/**
+ * True when the requested contract is `address` on this chain, the address in any
+ * letter case. The adapter lists only `caip10`, so a request that states another
+ * format is refused; an absent format is accepted.
+ */
+export const isRequestedContract = (
+  requested: string,
+  format: ContractAddressFormat | undefined,
+  chainId: bigint,
+  address: string,
+): boolean =>
+  (format === undefined || format === "caip10") &&
   requestedEvmAddress(requested, chainId)?.toLowerCase() === address.toLowerCase();
 
 /** The SWAP row listing every venue's address, or nothing when there is no venue. Swap runs only through a venue, so it is never native. */
@@ -70,7 +80,7 @@ export const operatorContractError = (
   chainId: bigint,
 ): string | undefined => {
   const requested = exCtx?.contract;
-  if (requested === undefined || isRequestedContract(requested, chainId, operatorAddress)) {
+  if (requested === undefined || isRequestedContract(requested, exCtx?.contractFormat, chainId, operatorAddress)) {
     return undefined;
   }
   return contractUnavailable(requested, instruction.replace("INSTRUCTION_", ""));
@@ -95,6 +105,6 @@ export const pickVenue = (
     }
     return requireContract ? { error: contractRequired("SWAP") } : { venue: venues[0].venue };
   }
-  const found = venues.find((candidate) => isRequestedContract(requested, chainId, candidate.listedAddress));
+  const found = venues.find((candidate) => isRequestedContract(requested, exCtx?.contractFormat, chainId, candidate.listedAddress));
   return found ? { venue: found.venue } : { error: contractUnavailable(requested, "SWAP") };
 };

@@ -184,6 +184,29 @@ describe("detectSwapVenues", () => {
   });
 });
 
+describe("a requested contract's format", () => {
+  const ex = (contractFormat?: string, contract = caip10(getAddress(OPERATOR))) =>
+    ({ planId: "p", sequence: 1, contract, contractFormat }) as any;
+  const venues = [venue(VENUE_A), venue(VENUE_B)];
+  const formats: Array<[string, string | undefined, boolean]> = [
+    ["caip10", "caip10", false],
+    ["absent", undefined, false],
+    ["url", "url", true],
+    ["opaque", "opaque", true],
+  ];
+
+  test.each(formats)("operator contract with format %s", (_name, format, refused) => {
+    const error = operatorContractError("INSTRUCTION_TRANSFER", ex(format), OPERATOR, CHAIN_ID);
+    expect(error !== undefined).toBe(refused);
+  });
+
+  test.each(formats)("swap venue with format %s", (_name, format, refused) => {
+    const requested = caip10(getAddress(VENUE_B));
+    const picked = pickVenue(ex(format, requested), venues, CHAIN_ID, false);
+    expect(picked).toEqual(refused ? { error: `contract ${requested} is not available for SWAP on this adapter` } : { venue: venues[1].venue });
+  });
+});
+
 describe("pickVenue", () => {
   const venues = [venue(VENUE_A), venue(VENUE_B)];
   const ex = (contract?: string) => ({ planId: "p", sequence: 1, contract }) as any;
