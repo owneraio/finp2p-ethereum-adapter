@@ -1,1 +1,0 @@
-export { registerOtaDeposit } from "./register";

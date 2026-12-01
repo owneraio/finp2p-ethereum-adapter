@@ -1,1 +1,0 @@
-export { registerWalletDeposit } from "./plugin";

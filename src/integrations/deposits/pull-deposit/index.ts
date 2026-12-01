@@ -1,1 +1,0 @@
-export { registerPullDeposit } from "./register";
