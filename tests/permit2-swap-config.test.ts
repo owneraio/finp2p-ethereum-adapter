@@ -1,5 +1,11 @@
 import { getAddress } from "ethers";
+
+// config.ts pulls in the client package, whose GraphQL files jest cannot load
+jest.mock("@owneraio/finp2p-client", () => ({ FinP2PClient: jest.fn() }));
+
 import { PERMIT2_ADDRESS, Permit2SwapVenue } from "@owneraio/finp2p-ethereum-permit2-swap";
+import { FinP2PContract } from "@owneraio/finp2p-ethereum-orchestrator";
+import { envVarsToAppConfig } from "../src/config";
 import { detectSwapVenues, withoutPermit2Venues } from "../src/swap-venues";
 import { onChainCapabilities, pickVenue } from "../src/services/onchain/capabilities";
 
@@ -123,5 +129,58 @@ describe("Permit2 venues in finp2p-contract mode", () => {
 
     expect(withoutPermit2Venues(venues, (message) => warnings.push(message))).toEqual(venues);
     expect(warnings).toEqual([]);
+  });
+});
+
+describe("envVarsToAppConfig swap venues", () => {
+  const saved = process.env;
+  const logger = { info: jest.fn(), warning: jest.fn(), error: jest.fn(), debug: jest.fn() } as any;
+
+  beforeEach(() => {
+    process.env = {
+      ...saved,
+      FINP2P_CONTRACT_ADDRESS: "0x" + "aa".repeat(20),
+      ORGANIZATION_ID: "bank-id",
+      FINP2P_ADDRESS: "http://finp2p.invalid",
+      OSS_URL: "http://oss.invalid",
+      NETWORK_HOST: "http://127.0.0.1:1",
+      OPERATOR_PRIVATE_KEY: "0x" + "11".repeat(32),
+      FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESS: ALLOWANCE,
+      [LIST]: `Desk=${SWAP_A}`,
+    };
+    jest.spyOn(FinP2PContract, "create").mockResolvedValue({
+      variant: "basic",
+      getVersion: jest.fn().mockResolvedValue("1.0.0"),
+      eip712Domain: jest.fn().mockResolvedValue({ name: "FinP2P", version: "1", chainId: 31337n, verifyingContract: SWAP_B }),
+    } as any);
+    logger.warning.mockClear();
+  });
+
+  afterEach(() => {
+    process.env = saved;
+    jest.restoreAllMocks();
+  });
+
+  test("a configured Permit2 venue is dropped and the allowance venue is kept", async () => {
+    const config = await envVarsToAppConfig(logger);
+    try {
+      expect(config.swapVenues!.map((v) => [v.name, v.listedAddress])).toEqual([["AllowanceSwap", ALLOWANCE]]);
+      expect(config.swapVenue).toBe(config.swapVenues![0].venue);
+      expect(logger.warning).toHaveBeenCalledTimes(1);
+      expect(logger.warning.mock.calls[0][0]).toContain(`Desk at ${SWAP_A}`);
+    } finally {
+      config.provider.destroy();
+    }
+  });
+
+  test("with only a Permit2 venue configured no swap venue is set", async () => {
+    delete process.env.FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESS;
+    const config = await envVarsToAppConfig(logger);
+    try {
+      expect(config.swapVenues).toEqual([]);
+      expect(config.swapVenue).toBeUndefined();
+    } finally {
+      config.provider.destroy();
+    }
   });
 });
