@@ -288,6 +288,68 @@ describe("OnChainTokenService capabilities", () => {
     expect(contract.issue).not.toHaveBeenCalled();
   });
 
+  describe("every operator instruction checks the requested contract", () => {
+    const BUYER = "02" + "bb".repeat(32);
+    const SIGNATURE = {
+      signature: "0xsig",
+      template: {
+        type: "EIP712",
+        primaryType: "Transfer",
+        message: {
+          buyer: { idkey: BUYER },
+          seller: { idkey: DESTINATION.finId },
+          asset: { assetId: ASSET.assetId, assetType: "finp2p", amount: "1" },
+        },
+      },
+    } as any;
+    const SOURCE = { finId: DESTINATION.finId } as any;
+    const TO = { finId: BUYER } as any;
+    const ctx = (contract?: string) => ({ planId: "p", sequence: 1, contract }) as any;
+
+    const fullMock = () => ({
+      ...contractMock(),
+      hold: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      transfer: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      releaseTo: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      releaseBack: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      redeem: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      releaseAndRedeem: jest.fn().mockResolvedValue({ hash: "0xhash" }),
+      getReceiptFromTransactionReceipt: jest.fn().mockResolvedValue({ type: "failure", error: { code: 1, message: "stop" } }),
+    });
+    type Mock = ReturnType<typeof fullMock>;
+
+    const operations: Array<[string, (svc: OnChainTokenService, c?: string) => Promise<any>, (m: Mock) => jest.Mock]> = [
+      ["ISSUE", (svc, c) => svc.issue("ik", ASSET, DESTINATION, "1", ctx(c)), (m) => m.issue],
+      ["TRANSFER", (svc, c) => svc.transfer("ik", "n", SOURCE, TO, ASSET, "1", SIGNATURE, ctx(c)), (m) => m.transfer],
+      ["HOLD", (svc, c) => svc.hold("ik", "n", SOURCE, TO, ASSET, "1", SIGNATURE, "op", ctx(c)), (m) => m.hold],
+      ["RELEASE", (svc, c) => svc.release("ik", SOURCE, TO, ASSET, "1", "op", ctx(c)), (m) => m.releaseTo],
+      ["REVERT_HOLD", (svc, c) => svc.rollback("ik", SOURCE, ASSET, "1", "op", ctx(c)), (m) => m.releaseBack],
+      ["REDEEM", (svc, c) => svc.redeem("ik", "n", SOURCE, ASSET, "1", undefined, SIGNATURE, ctx(c)), (m) => m.redeem],
+    ];
+
+    describe.each(operations)("%s", (instruction, run, onChain) => {
+      test.each([true, false])("an unlisted contract fails and sends no transaction (reporting %s)", async (reporting) => {
+        const contract = fullMock();
+        const result = await run(service(contract as any, reporting), caip10(OTHER));
+
+        expect(result.type).toBe("failure");
+        expect(JSON.stringify(result)).toContain(`contract ${caip10(OTHER)} is not available for ${instruction} on this adapter`);
+        expect(onChain(contract)).not.toHaveBeenCalled();
+      });
+
+      test.each([
+        ["no contract", undefined],
+        ["the listed operator", caip10(getAddress(OPERATOR))],
+        ["the listed operator in another spelling", caip10(upper(OPERATOR), CHAIN_ID, "EIP155")],
+      ])("%s reaches the ledger", async (_name, requested) => {
+        const contract = fullMock();
+        await run(service(contract as any, true), requested);
+
+        expect(onChain(contract)).toHaveBeenCalledTimes(1);
+      });
+    });
+  });
+
   test("reporting on: create lists the operator and the venues", async () => {
     const created: any = await create(service(contractMock(), true));
 
