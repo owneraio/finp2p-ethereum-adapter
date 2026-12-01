@@ -16,9 +16,6 @@ export type OperatorInstruction = (typeof OPERATOR_INSTRUCTIONS)[number];
 
 const CAIP10_CONTRACT = /^([A-Za-z0-9-]{3,8}):([0-9]+):(0x[0-9a-fA-F]{40})$/;
 
-/** An instruction the adapter runs its own way, naming no contract. */
-const native = (instruction: OperatorInstruction): InstructionCapability => ({ instruction, native: true });
-
 const contractId = (chainId: bigint, address: string): ContractCapability => ({
   address: `eip155:${chainId}:${getAddress(address)}`,
   addressFormat: "caip10",
@@ -56,35 +53,6 @@ export const onChainCapabilities = (
   })),
   ...swapCapabilities(chainId, venues),
 ];
-
-/**
- * Capabilities of a custody adapter, which runs no contract of its own: ISSUE
- * needs an issuer wallet, HOLD, RELEASE and REVERT_HOLD need an escrow wallet,
- * and SWAP needs a venue. Every instruction but SWAP is native and lists no
- * contract; SWAP lists its venues only.
- */
-export const custodyCapabilities = (
-  chainId: bigint,
-  wallets: { issuer: boolean; escrow: boolean },
-  venues: NamedSwapVenue[],
-): InstructionCapability[] => {
-  const available = (instruction: OperatorInstruction): boolean => {
-    switch (instruction) {
-      case "INSTRUCTION_ISSUE":
-        return wallets.issuer;
-      case "INSTRUCTION_HOLD":
-      case "INSTRUCTION_RELEASE":
-      case "INSTRUCTION_REVERT_HOLD":
-        return wallets.escrow;
-      default:
-        return true;
-    }
-  };
-  return [
-    ...OPERATOR_INSTRUCTIONS.filter(available).map(native),
-    ...swapCapabilities(chainId, venues),
-  ];
-};
 
 /** The refusal for a requested contract an adapter cannot run; `instruction` is the name without its prefix, such as HOLD. */
 export const contractUnavailable = (contract: string, instruction: string): string =>

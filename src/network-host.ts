@@ -15,11 +15,3 @@ export const getNetworkRpcUrl = (): string => {
   }
   return networkHost;
 };
-
-/** RPC endpoint for a key that signs and submits its own transactions (local submit) — the one use of NETWORK_HOST. */
-export const localSubmitRpcUrl = (keyName: string): string => {
-  if (!process.env.NETWORK_HOST) {
-    throw new Error(`${keyName} signs and submits its own transactions, which needs NETWORK_HOST`);
-  }
-  return getNetworkRpcUrl();
-};

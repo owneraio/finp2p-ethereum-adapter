@@ -6,8 +6,6 @@ import { ExecDetailsStore } from './services/onchain'
 import { ProofProvider } from '@owneraio/finp2p-nodejs-skeleton-adapter'
 import { Logger } from "@owneraio/finp2p-nodejs-skeleton-adapter";
 import { InMemoryExecDetailsStore } from './services/onchain'
-import { FireblocksAppConfig, createFireblocksAppConfig } from './integrations/custody/fireblocks/config'
-import { DfnsAppConfig, createDfnsAppConfig } from './integrations/custody/dfns/config'
 import { SwapVenue } from '@owneraio/finp2p-ethereum-adapter-contract'
 
 export const DEFAULT_ASSET_STANDARD_ERC20 = keccak256(toUtf8Bytes("ERC20"));
@@ -55,21 +53,9 @@ export type FinP2PContractAppConfig = BaseAppConfig & {
   defaultAssetStandard?: string
 }
 
-export { FireblocksAppConfig } from './integrations/custody/fireblocks/config'
-export { DfnsAppConfig } from './integrations/custody/dfns/config'
+export type AppConfig = FinP2PContractAppConfig
 
-/**
- * Generic config for custody providers activated via the registry.
- * The provider factory is responsible for reading its own env vars.
- * The type excludes known built-in types to allow TypeScript narrowing.
- */
-export type CustodyAppConfig = Omit<BaseAppConfig, 'provider' | 'signer'> & {
-  type: string
-}
-
-export type AppConfig = FinP2PContractAppConfig | FireblocksAppConfig | DfnsAppConfig | CustodyAppConfig
-
-export { getNetworkRpcUrl, localSubmitRpcUrl } from './network-host';
+export { getNetworkRpcUrl } from './network-host';
 import { getNetworkRpcUrl } from './network-host';
 
 export { detectSwapVenues } from './swap-venues';
@@ -91,12 +77,11 @@ export const createJsonProvider = (
 };
 
 export async function envVarsToAppConfig(logger: Logger): Promise<AppConfig> {
-  const configType = (process.env.PROVIDER_TYPE || 'finp2p-contract') as AppConfig['type']
+  const configType = process.env.PROVIDER_TYPE || 'finp2p-contract'
   const accountMappingType = resolveAccountMappingType(process.env.ACCOUNT_MAPPING_TYPE)
   const accountModel = resolveAccountModel(process.env.ACCOUNT_MODEL)
   const warn = (message: string) => logger.warning(message)
-  const detectedVenues = detectSwapVenues(process.env, warn)
-  const swapVenues = configType === 'finp2p-contract' ? withoutPermit2Venues(detectedVenues, warn) : detectedVenues
+  const swapVenues = withoutPermit2Venues(detectSwapVenues(process.env, warn), warn)
   const swapVenue = swapVenues[0]?.venue
   if (swapVenues.length > 0) {
     swapVenues.forEach(({ name, venue, listedAddress }) => {
@@ -209,26 +194,8 @@ export async function envVarsToAppConfig(logger: Logger): Promise<AppConfig> {
         reportCapabilities,
       }
     }
-    case 'fireblocks': {
-      return { ...await createFireblocksAppConfig(), accountMappingType, accountModel, swapVenue, swapVenues, reportCapabilities }
-    }
-    case 'dfns': {
-      return { ...await createDfnsAppConfig(), accountMappingType, accountModel, swapVenue, swapVenues, reportCapabilities }
-    }
     default: {
-      // For registry-based providers: the provider factory reads its own env vars.
-      const orgId = process.env.ORGANIZATION_ID || '';
-      return {
-        type: configType,
-        orgId,
-        finP2PClient: undefined,
-        proofProvider: undefined,
-        accountMappingType,
-        accountModel,
-        swapVenue,
-        swapVenues,
-        reportCapabilities,
-      } as CustodyAppConfig;
+      throw new Error(`Unsupported PROVIDER_TYPE: '${configType}'. Only 'finp2p-contract' is supported; custody providers are served by the generic custody adapter.`);
     }
   }
 }

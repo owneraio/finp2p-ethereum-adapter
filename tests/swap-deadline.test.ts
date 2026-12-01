@@ -1,9 +1,7 @@
-import winston from "winston";
 import { getAddress } from "ethers";
 import { AllowanceSwapVenue } from "@owneraio/finp2p-ethereum-allowance-swap";
 import { Permit2SwapVenue } from "@owneraio/finp2p-ethereum-permit2-swap";
 import { OnChainTokenService, InMemoryExecDetailsStore } from "../src/services/onchain";
-import { CustodyTokenService } from "../src/services/custody/token-service";
 import { checksOwnDeadline } from "../src/swap-venues";
 
 const A_ADDRESS = "0x" + "11".repeat(20);
@@ -14,8 +12,6 @@ const SWAP_ADDRESS = "0x" + "dd".repeat(20);
 const TOKEN = "0x" + "99".repeat(20);
 const CHAIN_ID = 31337n;
 
-const logger = winston.createLogger({ transports: [new winston.transports.Console({ silent: true })] });
-const wallet = (address: string) => ({ signer: { getAddress: async () => address } }) as any;
 const executed = { status: "executed", transactionId: "0xtx", blockNumber: 1, timestamp: 1 } as const;
 
 const PAST = Math.floor(Date.now() / 1000) - 3600;
@@ -39,18 +35,6 @@ const allowanceVenue = () => {
 const VENUE_CONTEXT = { planId: "p", sequence: 1, contract: `eip155:${CHAIN_ID}:${getAddress(SWAP_ADDRESS)}` } as any;
 const named = (venue: any) => [{ name: "Desk", listedAddress: SWAP_ADDRESS, venue }];
 
-const custody = (venue: any, reporting = false, venues: any[] = named(venue)) => {
-  const addresses: Record<string, string> = { [A_FINID]: A_ADDRESS, [B_FINID]: B_ADDRESS };
-  return new CustodyTokenService(
-    logger,
-    { resolveWallet: async (address: string) => wallet(address) } as any,
-    undefined, { getNetwork: async () => ({ chainId: CHAIN_ID }) } as any,
-    { resolveAccount: async (finId: string) => addresses[finId] } as any,
-    { getAsset: async () => ({ contract_address: TOKEN, decimals: 2, token_standard: "ERC20" }), saveAsset: async () => {} } as any,
-    undefined, venues, reporting,
-  );
-};
-
 const onchain = (venue: any, reporting = false, venues: any[] = named(venue)) => {
   const addresses: Record<string, string> = { [A_FINID]: A_ADDRESS, [B_FINID]: B_ADDRESS };
   const contract = {
@@ -71,7 +55,6 @@ const onchain = (venue: any, reporting = false, venues: any[] = named(venue)) =>
 
 type Case = [string, (venue: any) => { swap: (receipts: number, deadline: number) => Promise<any> }];
 const services: Case[] = [
-  ["custody", (venue) => { const svc = custody(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, VENUE_CONTEXT) as Promise<any> }; }],
   ["on-chain", (venue) => { const svc = onchain(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, VENUE_CONTEXT) as Promise<any> }; }],
 ];
 
@@ -129,7 +112,6 @@ describe.each(services)("%s swap after the deadline", (_service, build) => {
 });
 
 describe.each([
-  ["custody", custody],
   ["on-chain", onchain],
 ])("%s swap that names no contract", (_service, build) => {
   const SECOND_ADDRESS = "0x" + "ee".repeat(20);
