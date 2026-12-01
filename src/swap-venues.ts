@@ -124,10 +124,11 @@ const rejectClashes = (venues: NamedSwapVenue[]): void => {
 
 /**
  * Swap venues: allowance venues first, then Permit2 venues. A swap runs on the
- * venue its request names; a request naming none is refused. The plural
- * allowance variable wins over the singular one. Entries of both lists
- * are `0xaddress` or `Name=0xaddress`; addresses (any letter case) and names
- * must be unique across both lists.
+ * venue its request names. A request naming none runs on the first venue while
+ * capability reporting is off and is refused while it is on. The plural
+ * allowance variable wins over the singular one. Entries of both lists are
+ * `0xaddress` or `Name=0xaddress`; addresses (any letter case) and names must
+ * be unique across both lists.
  */
 export const detectSwapVenues = (
   env: NodeJS.ProcessEnv = process.env,
