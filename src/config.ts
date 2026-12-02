@@ -59,7 +59,7 @@ export { getNetworkRpcUrl } from './network-host';
 import { getNetworkRpcUrl } from './network-host';
 
 export { detectSwapVenues } from './swap-venues';
-import { detectSwapVenues, NamedSwapVenue, withoutPermit2Venues } from './swap-venues';
+import { detectSwapVenues, NamedSwapVenue } from './swap-venues';
 import { RecoveringNonceManager } from './nonce-recovery';
 
 export const createJsonProvider = (
@@ -81,7 +81,7 @@ export async function envVarsToAppConfig(logger: Logger): Promise<AppConfig> {
   const accountMappingType = resolveAccountMappingType(process.env.ACCOUNT_MAPPING_TYPE)
   const accountModel = resolveAccountModel(process.env.ACCOUNT_MODEL)
   const warn = (message: string) => logger.warning(message)
-  const swapVenues = withoutPermit2Venues(detectSwapVenues(process.env, warn), warn)
+  const swapVenues = detectSwapVenues(process.env, warn)
   const swapVenue = swapVenues[0]?.venue
   if (swapVenues.length > 0) {
     swapVenues.forEach(({ name, venue, listedAddress }) => {

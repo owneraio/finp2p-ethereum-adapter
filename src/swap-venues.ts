@@ -2,12 +2,10 @@ import { isAddress } from "ethers";
 import process from "process";
 import { SwapSubmission, SwapVenue, failedSwap } from "@owneraio/finp2p-ethereum-adapter-contract";
 import { AllowanceSwapVenue } from "@owneraio/finp2p-ethereum-allowance-swap";
-import { PERMIT2_ADDRESS, Permit2SwapVenue } from "@owneraio/finp2p-ethereum-permit2-swap";
 
 /**
  * A venue with the name it is logged under. `listedAddress` is the contract
  * the asset lists for swap and the router sends back in the execution context.
- * For a Permit2 venue it is the Permit2Swap contract, not `venue.venueAddress`.
  */
 export type NamedSwapVenue = {
   name: string;
@@ -16,13 +14,10 @@ export type NamedSwapVenue = {
 };
 
 export const DEFAULT_VENUE_NAME = "AllowanceSwap";
-export const DEFAULT_PERMIT2_VENUE_NAME = "Permit2Swap";
 export const VENUE_NAME_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
 
 const PLURAL_VARIABLE = "FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES";
 const SINGULAR_VARIABLE = "FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESS";
-const PERMIT2_SWAP_VARIABLE = "FINP2P_ETHEREUM_PERMIT2_SWAP_ADDRESSES";
-const PERMIT2_VARIABLE = "FINP2P_ETHEREUM_PERMIT2_ADDRESS";
 const ADDRESS_SUFFIX_LENGTH = 8;
 
 type VenueList = {
@@ -71,19 +66,6 @@ const allowanceList: VenueList = {
   create: allowanceSwap,
 };
 
-const permit2List = (env: NodeJS.ProcessEnv): VenueList => {
-  const permit2Address = parseVenueAddress(PERMIT2_VARIABLE, env[PERMIT2_VARIABLE] || PERMIT2_ADDRESS);
-  return {
-    variable: PERMIT2_SWAP_VARIABLE,
-    defaultName: DEFAULT_PERMIT2_VENUE_NAME,
-    create: (name, address) => ({
-      name,
-      listedAddress: address,
-      venue: new Permit2SwapVenue(address, permit2Address),
-    }),
-  };
-};
-
 const venuesOf = (list: VenueList, value: string): NamedSwapVenue[] => {
   const entries = value.split(",").map((raw) => raw.trim()).filter((raw) => raw !== "")
     .map((raw) => parseEntry(list.variable, raw));
@@ -106,29 +88,12 @@ const venuesOf = (list: VenueList, value: string): NamedSwapVenue[] => {
   });
 };
 
-const rejectClashes = (venues: NamedSwapVenue[]): void => {
-  const addresses = new Set<string>();
-  const names = new Set<string>();
-  venues.forEach(({ name, listedAddress }) => {
-    const address = listedAddress.toLowerCase();
-    if (addresses.has(address)) {
-      throw new Error(`Duplicate address across swap venue lists: '${listedAddress}'`);
-    }
-    if (names.has(name)) {
-      throw new Error(`Duplicate venue name across swap venue lists: '${name}'`);
-    }
-    addresses.add(address);
-    names.add(name);
-  });
-};
-
 /**
- * Swap venues: allowance venues first, then Permit2 venues. A swap runs on the
- * venue its request names. A request naming none runs on the first venue while
- * capability reporting is off and is refused while it is on. The plural
- * allowance variable wins over the singular one. Entries of both lists are
- * `0xaddress` or `Name=0xaddress`; addresses (any letter case) and names must
- * be unique across both lists.
+ * Allowance swap venues. A swap runs on the venue its request names. A request
+ * naming none runs on the first venue while capability reporting is off and is
+ * refused while it is on. The plural variable wins over the singular one.
+ * Entries are `0xaddress` or `Name=0xaddress`; addresses (any letter case) and
+ * names must be unique.
  */
 export const detectSwapVenues = (
   env: NodeJS.ProcessEnv = process.env,
@@ -136,42 +101,13 @@ export const detectSwapVenues = (
 ): NamedSwapVenue[] => {
   const plural = env[PLURAL_VARIABLE];
   const singular = env[SINGULAR_VARIABLE];
-  let allowance: NamedSwapVenue[] = [];
   if (plural) {
     if (singular) {
       warn(`${SINGULAR_VARIABLE} is ignored because ${PLURAL_VARIABLE} is set`);
     }
-    allowance = venuesOf(allowanceList, plural);
-  } else if (singular) {
-    allowance = [allowanceSwap(DEFAULT_VENUE_NAME, parseVenueAddress(SINGULAR_VARIABLE, singular))];
+    return venuesOf(allowanceList, plural);
   }
-  const permit2Swap = env[PERMIT2_SWAP_VARIABLE];
-  const permit2 = permit2Swap ? venuesOf(permit2List(env), permit2Swap) : [];
-  const venues = [...allowance, ...permit2];
-  rejectClashes(venues);
-  return venues;
-};
-
-/**
- * Leaves Permit2 venues out, warning once for each. The operator relays in
- * `finp2p-contract` mode and cannot grant the Permit2 allowance for a party.
- */
-export const withoutPermit2Venues = (
-  venues: NamedSwapVenue[],
-  warn: (message: string) => void,
-): NamedSwapVenue[] =>
-  venues.filter(({ name, listedAddress, venue }) => {
-    if (!(venue instanceof Permit2SwapVenue)) {
-      return true;
-    }
-    warn(`Permit2 swap venue ${name} at ${listedAddress} is not used: the operator cannot grant the Permit2 allowance in finp2p-contract mode`);
-    return false;
-  });
-
-/** The contract a venue is listed under: its swap contract when it has one, else its funds-entry address. */
-const listedAddressOf = (venue: SwapVenue): string => {
-  const { swapAddress } = venue as { swapAddress?: unknown };
-  return typeof swapAddress === "string" ? swapAddress : venue.venueAddress;
+  return singular ? [allowanceSwap(DEFAULT_VENUE_NAME, parseVenueAddress(SINGULAR_VARIABLE, singular))] : [];
 };
 
 /** The venue list of an app config, falling back to the single `swapVenue` of older configs. */
@@ -180,7 +116,7 @@ export const venuesFromConfig = (config: { swapVenues?: NamedSwapVenue[]; swapVe
     return config.swapVenues;
   }
   return config.swapVenue
-    ? [{ name: DEFAULT_VENUE_NAME, listedAddress: listedAddressOf(config.swapVenue), venue: config.swapVenue }]
+    ? [{ name: DEFAULT_VENUE_NAME, listedAddress: config.swapVenue.venueAddress, venue: config.swapVenue }]
     : [];
 };
 
@@ -193,11 +129,3 @@ export const settleSwaps = async (calls: Array<() => Promise<SwapSubmission>>): 
     outcome.status === "fulfilled"
       ? outcome.value
       : failedSwap(outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason)));
-
-/**
- * Whether the venue checks the swap deadline itself, after it looked up an
- * executed swap of the same operation. Such a venue must be reached after the
- * deadline too, so a retry of a settled swap still reports success. A venue
- * that does not check leaves the expiry guard to the service.
- */
-export const checksOwnDeadline = (venue: SwapVenue | undefined): boolean => venue instanceof Permit2SwapVenue;

@@ -1,8 +1,6 @@
 import { getAddress } from "ethers";
 import { AllowanceSwapVenue } from "@owneraio/finp2p-ethereum-allowance-swap";
-import { Permit2SwapVenue } from "@owneraio/finp2p-ethereum-permit2-swap";
 import { OnChainTokenService, InMemoryExecDetailsStore } from "../src/services/onchain";
-import { checksOwnDeadline } from "../src/swap-venues";
 
 const A_ADDRESS = "0x" + "11".repeat(20);
 const B_ADDRESS = "0x" + "22".repeat(20);
@@ -22,11 +20,6 @@ const leg = (assetId: string, from: string, to: string) =>
 const asset = leg("a:1", A_FINID, B_FINID);
 const settlement = leg("s:1", B_FINID, A_FINID);
 
-const permit2Venue = () => {
-  const venue = new Permit2SwapVenue(SWAP_ADDRESS);
-  const swap = jest.spyOn(venue, "swap").mockResolvedValue(executed);
-  return { venue, swap };
-};
 const allowanceVenue = () => {
   const venue = new AllowanceSwapVenue(SWAP_ADDRESS);
   const swap = jest.spyOn(venue, "swap").mockResolvedValue(executed);
@@ -58,38 +51,8 @@ const services: Case[] = [
   ["on-chain", (venue) => { const svc = onchain(venue); return { swap: (r, d) => svc.swap("ik", "n", "op", asset, settlement, r, d, VENUE_CONTEXT) as Promise<any> }; }],
 ];
 
-describe("checksOwnDeadline", () => {
-  test.each([
-    ["a Permit2 venue", new Permit2SwapVenue(SWAP_ADDRESS), true],
-    ["an allowance venue", new AllowanceSwapVenue(SWAP_ADDRESS), false],
-    ["no venue", undefined, false],
-  ])("%s", (_name, venue, expected) => {
-    expect(checksOwnDeadline(venue as any)).toBe(expected);
-  });
-});
-
 describe.each(services)("%s swap after the deadline", (_service, build) => {
   describe.each([[1], [2]])("with %d receipt(s)", (receipts) => {
-    test("a Permit2 venue is still called, so a settled swap reports success", async () => {
-      const { venue, swap } = permit2Venue();
-
-      const result = await build(venue).swap(receipts, PAST);
-
-      expect(result.type).toBe("success");
-      expect(swap).toHaveBeenCalledTimes(receipts);
-      expect(swap.mock.calls[0][1].deadline).toBe(PAST);
-    });
-
-    test("a Permit2 venue that refuses the expired swap fails it with the venue's reason", async () => {
-      const { venue, swap } = permit2Venue();
-      swap.mockResolvedValue({ status: "failure", reason: "deadline passed before the leg was submitted" });
-
-      const result = await build(venue).swap(receipts, PAST);
-
-      expect(result.type).toBe("failure");
-      expect(JSON.stringify(result)).toContain("deadline passed before the leg was submitted");
-    });
-
     test("an allowance venue is not called: the service refuses the expired swap", async () => {
       const { venue, swap } = allowanceVenue();
 

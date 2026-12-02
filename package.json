@@ -43,7 +43,6 @@
     "@owneraio/finp2p-ethereum-collateral": "^0.28.29",
     "@owneraio/finp2p-ethereum-erc20-plugin": "^0.28.6",
     "@owneraio/finp2p-ethereum-orchestrator": "0.28.28-nonce.4",
-    "@owneraio/finp2p-ethereum-permit2-swap": "0.29.1-permit2.7",
     "@owneraio/finp2p-nodejs-skeleton-adapter": "0.29.11-caps.1",
     "@owneraio/finp2p-vanilla-service": "^0.29.1",
     "@types/node": "^24.10.1",

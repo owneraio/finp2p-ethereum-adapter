@@ -150,8 +150,8 @@ describe("detectSwapVenues", () => {
       FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES: `${upper(VENUE_B)},${VENUE_A}`,
     }, [["AllowanceSwap-a51c1fc2", upper(VENUE_B)], ["AllowanceSwap-bbbbbbbb", VENUE_A]]],
     ["named and unnamed entries mix", {
-      FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES: `Permit2Swap=${VENUE_A},${VENUE_B}`,
-    }, [["Permit2Swap", VENUE_A], ["AllowanceSwap-a51c1fc2", VENUE_B]]],
+      FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES: `Desk=${VENUE_A},${VENUE_B}`,
+    }, [["Desk", VENUE_A], ["AllowanceSwap-a51c1fc2", VENUE_B]]],
     ["no variable gives an empty list", {}, []],
   ];
   test.each(naming)("%s", (_name, env, expected) => {
@@ -177,7 +177,6 @@ describe("detectSwapVenues", () => {
       FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES: " , ,",
       FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESS: VENUE_A,
     }, /is set but lists no venue/],
-    ["a Permit2 list of only commas", { FINP2P_ETHEREUM_PERMIT2_SWAP_ADDRESSES: ",," }, /FINP2P_ETHEREUM_PERMIT2_SWAP_ADDRESSES is set but lists no venue/],
   ];
   test.each(invalid)("%s throws", (_name, env, message) => {
     expect(() => detectSwapVenues(env)).toThrow(message);
@@ -251,12 +250,6 @@ describe("venuesFromConfig", () => {
     const single = { venueAddress: VENUE_A } as any;
     const venues = venuesFromConfig({ swapVenue: single });
     expect(venues.map((v) => [v.name, v.listedAddress, v.venue])).toEqual([["AllowanceSwap", VENUE_A, single]]);
-  });
-
-  test("a single venue with a swap contract of its own is listed under that contract", () => {
-    const single = { swapAddress: VENUE_B, venueAddress: VENUE_A } as any;
-    const venues = venuesFromConfig({ swapVenue: single });
-    expect(venues.map((v) => [v.listedAddress, v.venue])).toEqual([[VENUE_B, single]]);
   });
 
   test("a config without venues lists none", () => {
