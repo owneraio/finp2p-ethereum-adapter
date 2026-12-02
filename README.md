@@ -13,6 +13,30 @@ The adapter runs in FinP2P-contract mode only: asset movements go through the Fi
 | :--- | :--- | :--- |
 | Ownera triparty collateral (payments) | `@owneraio/finp2p-ethereum-collateral` | `COLLATERAL_REGISTRY_ADDRESS` + `COLLATERAL_AGENT_PRIVATE_KEY` |
 
+## Swap venues
+
+Swap is enabled by configuring one or more allowance swap venues. `FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESS` configures a single venue. `FINP2P_ETHEREUM_ALLOWANCE_SWAP_ADDRESSES` takes a comma-separated list instead, the first entry is listed first, and the singular variable is ignored when the plural one is set.
+
+Each entry is `0xaddress` or `Name=0xaddress`, for example `AllowanceSwapA=0x8A79...C318,AllowanceSwapB=0xA51c...91C0`. The name is only used in logs and must match `^[A-Za-z0-9._-]{1,64}$`; the router identifies a venue by its address. A duplicate name or address (any letter case) is rejected at startup.
+
+An entry without a name is called `AllowanceSwap` when it is the only venue (this includes the singular variable). Otherwise it is called `AllowanceSwap-` followed by the first 8 hex digits of its address in lower case, so adapters configured with the same addresses derive the same names in their logs whatever the order.
+
+### Swap deadline
+
+The service rejects an expired swap before calling the venue, because the allowance swap contract has no deadline and a leg prepared late could still be executed by the counterparty.
+
+## Asset capabilities
+
+Set `ASSET_CAPABILITIES_ENABLED=true` to report which contracts can run each instruction for an asset, and which instructions the adapter runs natively. It is off by default: the adapter then returns no capability list on asset creation, which the router reads as the full instruction set, and `POST /assets/getCapabilities` answers 501. The omnibus account model does not report capabilities.
+
+With the flag on, the creation response and `getCapabilities` list the FinP2P operator contract for hold, transfer, release, issue, revert hold and redeem, each also marked `native: true`, and every configured allowance swap venue for swap with `native: false`. `native: true` means the adapter runs the instruction on its own path when the router names no contract. In this mode that path is the operator contract, so native hides no choice. Swap is never native: the router must name one of the listed venues. A contract is listed by address and format only, as `eip155:<chainId>:<checksummed address>` with format `caip10`; it has no name or description. `getCapabilities` answers 404 for an unknown asset.
+
+After turning capability reporting on, run `POST /assets/{assetId}/capabilities/update` on every asset that was created while it was off. Swaps on those assets that name no contract are refused until you do.
+
+The router sends the address of the contract it chose in `executionContext.contract`, in the form the asset listed it. The adapter accepts a CAIP-10 id whose namespace is `eip155` (any letter case), whose chain reference is this chain's decimal id, and whose 0x address matches a listed contract in any letter case. It runs the instruction through that contract. Anything else, including a bare 0x address, another chain, or a `contractFormat` other than `caip10`, is refused (an absent `contractFormat` is accepted) with a failed receipt and no transaction. This check applies whether or not the flag is on.
+
+When the router names a contract for swap, the adapter runs the venue listed under that address, matched the same way, and refuses a contract that matches no venue with a failed swap and no chain call, whether or not the flag is on. With no contract named, swap depends on the flag. With the flag off the adapter reports no list, so the router names no contract and the swap runs on the first configured venue, as before; with no venue configured it fails with a not-supported message. With the flag on, swap is listed as non-native, so a swap that names no contract is refused with a failed swap and no chain call. The other instructions run natively through the operator contract when no contract is named.
+
 ## Documentation
 
 - [Design choices](specs/design.md)
