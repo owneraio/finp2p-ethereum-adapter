@@ -49,15 +49,15 @@ export const isRequestedContract = (
 const swapCapabilities = (chainId: bigint, venues: NamedSwapVenue[]): InstructionCapability[] =>
   venues.length === 0
     ? []
-    : [{ instruction: "INSTRUCTION_SWAP", native: false, contracts: venues.map(({ listedAddress }) => contractId(chainId, listedAddress)) }];
+    : [{ instructionType: "INSTRUCTION_SWAP", native: false, contracts: venues.map(({ listedAddress }) => contractId(chainId, listedAddress)) }];
 
 export const onChainCapabilities = (
   chainId: bigint,
   operatorAddress: string,
   venues: NamedSwapVenue[],
 ): InstructionCapability[] => [
-  ...OPERATOR_INSTRUCTIONS.map((instruction) => ({
-    instruction,
+  ...OPERATOR_INSTRUCTIONS.map((instructionType) => ({
+    instructionType,
     native: true,
     contracts: [contractId(chainId, operatorAddress)],
   })),

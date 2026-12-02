@@ -45,7 +45,7 @@ describe("onChainCapabilities", () => {
 
   test.each(cases)("%s", (_name, venueAddresses) => {
     const list = onChainCapabilities(CHAIN_ID, OPERATOR, venueAddresses.map((address) => venue(address)));
-    const instructions = list.map((c) => c.instruction);
+    const instructions = list.map((c) => c.instructionType);
 
     expect(instructions.slice(0, 6)).toEqual(OPERATOR_INSTRUCTIONS);
     expect(instructions.includes("INSTRUCTION_MOVE")).toBe(false);
@@ -57,7 +57,7 @@ describe("onChainCapabilities", () => {
       expect(instructions).toHaveLength(6);
     } else {
       expect(instructions).toHaveLength(7);
-      expect(list[6].instruction).toBe("INSTRUCTION_SWAP");
+      expect(list[6].instructionType).toBe("INSTRUCTION_SWAP");
       expect(list[6].native).toBe(false);
       expect(list[6].contracts).toEqual(venueAddresses.map(listed));
     }
@@ -65,7 +65,7 @@ describe("onChainCapabilities", () => {
 
   test("a contract is the checksummed CAIP-10 address with no name or description", () => {
     const list = onChainCapabilities(CHAIN_ID, OPERATOR.toLowerCase(), [venue(VENUE_B.toLowerCase(), "AllowanceSwapB")]);
-    const swap = list.find((c) => c.instruction === "INSTRUCTION_SWAP")!;
+    const swap = list.find((c) => c.instructionType === "INSTRUCTION_SWAP")!;
 
     expect(swap.contracts).toEqual([{ address: `eip155:31337:${VENUE_B}`, addressFormat: "caip10" }]);
     list.flatMap((c) => c.contracts ?? []).forEach((contract) => {
@@ -347,7 +347,7 @@ describe("OnChainTokenService capabilities", () => {
     const created: any = await create(service(contractMock(), true));
 
     expect(created.type).toBe("success");
-    expect(created.result.capabilities.map((c: any) => c.instruction)).toEqual([...OPERATOR_INSTRUCTIONS, "INSTRUCTION_SWAP"]);
+    expect(created.result.capabilities.map((c: any) => c.instructionType)).toEqual([...OPERATOR_INSTRUCTIONS, "INSTRUCTION_SWAP"]);
     expect(created.result.capabilities[0].contracts).toEqual([listed(OPERATOR)]);
     expect(created.result.capabilities[6].contracts).toEqual([listed(VENUE_A)]);
   });
@@ -366,7 +366,7 @@ describe("OnChainTokenService capabilities", () => {
   test("reporting on: getCapabilities lists the operator and the venues", async () => {
     const svc = service(contractMock(), true);
     const list = await svc.getCapabilities!(ASSET);
-    expect(list.map((c) => c.instruction)).toContain("INSTRUCTION_SWAP");
+    expect(list.map((c) => c.instructionType)).toContain("INSTRUCTION_SWAP");
     expect(list[6].native).toBe(false);
     expect(list[6].contracts).toEqual([listed(VENUE_A)]);
     expect(list.slice(0, 6).map((c) => c.native)).toEqual(Array(6).fill(true));
