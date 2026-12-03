@@ -11,7 +11,6 @@ import {
 } from "@owneraio/finp2p-nodejs-skeleton-adapter";
 import { Contract, keccak256, parseUnits, toUtf8Bytes } from "ethers";
 import { Logger as SpiLogger, SwapIntent, SwapVenue, TokenWallet, mirrored } from "@owneraio/finp2p-ethereum-adapter-contract";
-import { AllowanceSwapVenue, SwapLeg as VenueLeg } from "@owneraio/finp2p-ethereum-allowance-swap";
 import {
   FinP2PContract,
   assetTypeFromString,
@@ -441,20 +440,6 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
   // Build the venue leg the authorized swap will cross: relatedSwap's asset leg becomes `give`
   // (token/party/amount) and its settlement leg the counter side. Trade-role-fixed, so both orgs'
   // AUTHORIZE calls derive the identical leg — which is what makes the on-chain record idempotent.
-  private async toAuthorizedLeg(relatedSwap: RelatedSwap): Promise<VenueLeg> {
-    const [token, counterToken, party, counterParty] = await Promise.all([
-      this.finP2PContract.getAssetAddress(relatedSwap.asset.asset.assetId),
-      this.finP2PContract.getAssetAddress(relatedSwap.settlement.asset.assetId),
-      this.finP2PContract.getCredentialAddress(relatedSwap.asset.source.finId),
-      this.finP2PContract.getCredentialAddress(relatedSwap.settlement.source.finId),
-    ]);
-    const [amount, counterAmount] = await Promise.all([
-      this.toTokenUnits(token, relatedSwap.asset.amount),
-      this.toTokenUnits(counterToken, relatedSwap.settlement.amount),
-    ]);
-    return { token, party, amount, counterToken, counterParty, counterAmount };
-  }
-
   public async authorize(idempotencyKey: string, nonce: string, source: Source, destination: Destination | undefined, ast: Asset,
     quantity: string, sgn: Signature, operationId: string, expiry: number | undefined, exCtx: ExecutionContext, relatedSwap: RelatedSwap
   ): Promise<AuthorizeOperation> {
@@ -469,24 +454,19 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
     const details = extractBusinessDetails(ast, source, destination, operationId, eip712Template, exCtx);
     validateRequest(source, destination, quantity, details);
     const { buyerFinId, sellerFinId, asset, settlement, loan, params } = details;
-    if (expiry) {
-      logger.info(`authorize ${operationId}: expiry ${expiry} ignored — the allowance venue has no time-bound primitive`);
-    }
 
     try {
       await this.ensureCredential(sellerFinId);
       await this.ensureCredential(buyerFinId);
+      
+      const swapAuth = relatedSwap
+        ? { operationId: relatedSwap.swapOperationId, deadline: expiry ?? 0 }
+        : { operationId: "", deadline: 0 };
       const transactionReceipt = await this.finP2PContract.authorize(
-        nonce, sellerFinId, buyerFinId, asset, settlement, loan, params, this.swapVenue.venueAddress, signature);
+        nonce, sellerFinId, buyerFinId, asset, settlement, loan, params, this.swapVenue.venueAddress, signature, swapAuth);
 
       if (exCtx) {
         this.execDetailsStore?.addExecutionContext(transactionReceipt.hash, exCtx.planId, exCtx.sequence);
-      }
-
-      // Record the swap this grant backs, so the venue's executeSwap can only settle these exact terms.
-      if (this.swapVenue instanceof AllowanceSwapVenue) {
-        const leg = await this.toAuthorizedLeg(relatedSwap);
-        await this.swapVenue.recordAuthorization(this.operatorWallet(), relatedSwap.swapOperationId, leg, spiLogger);
       }
 
       return successfulAuthorizeOperation();
@@ -535,7 +515,10 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
         if (!this.swapVenue) {
           return failedReceiptOperation(1, "Cannot revert authorize: no swap venue is configured");
         }
-        const revertReceipt = await this.finP2PContract.revertAuthorize(source.finId, asset.assetId, this.swapVenue.venueAddress);
+        // operationId is the swap id (resolved by the escrow from the plan reference). The operator reads
+        // the grant amount from the terms recorded under it and subtracts exactly that, so a concurrent
+        // plan's grant on the same owner and asset survives.
+        const revertReceipt = await this.finP2PContract.revertAuthorize(source.finId, asset.assetId, this.swapVenue.venueAddress, operationId);
         if (exCtx) {
           this.execDetailsStore?.addExecutionContext(revertReceipt.hash, exCtx.planId, exCtx.sequence);
         }
