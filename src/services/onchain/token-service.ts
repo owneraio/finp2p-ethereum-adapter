@@ -455,10 +455,19 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
     validateRequest(source, destination, quantity, details);
     const { buyerFinId, sellerFinId, asset, settlement, loan, params } = details;
 
+    // The adapter API requires the authorize to grant exactly a leg of the related swap. Reject a
+    // request whose source, asset or quantity match neither leg, so a grant can never back terms it was
+    // not signed for.
+    const matchesLeg = (leg: RelatedSwap["asset"]) =>
+      leg.source.finId === source.finId && leg.asset.assetId === ast.assetId && leg.amount === quantity;
+    if (relatedSwap && !matchesLeg(relatedSwap.asset) && !matchesLeg(relatedSwap.settlement)) {
+      throw new ValidationError("authorize request matches no leg of the related swap (source, asset or quantity)");
+    }
+
     try {
       await this.ensureCredential(sellerFinId);
       await this.ensureCredential(buyerFinId);
-      
+
       const swapAuth = relatedSwap
         ? { operationId: relatedSwap.swapOperationId, deadline: expiry ?? 0 }
         : { operationId: "", deadline: 0 };

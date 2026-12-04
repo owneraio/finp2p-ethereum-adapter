@@ -41,9 +41,14 @@ const mkInvestor = () => {
   return { signer, finId, address: finIdToAddress(finId) };
 };
 
-describe("OnChainTokenService authorize -> rollback(revert) against a live FINP2POperator", () => {
+// Integration suite: runs only when RUN_EVM_INTEGRATION is set (and needs an EVM at ETH_RPC_URL).
+// Otherwise the whole suite is reported as SKIPPED, never a silent pass. A CI job that stands up an
+// anvil/hardhat node sets the flag; without it the suite is explicitly skipped.
+const runEvm = !!process.env.RUN_EVM_INTEGRATION;
+const describeEvm = runEvm ? describe : describe.skip;
+
+describeEvm("OnChainTokenService authorize -> rollback(revert) against a live FINP2POperator", () => {
   let provider: JsonRpcProvider;
-  let reachable = false;
   let token: any;
   let assetId: string;
   let venueAddress: string;
@@ -56,12 +61,8 @@ describe("OnChainTokenService authorize -> rollback(revert) against a live FINP2
 
   beforeAll(async () => {
     provider = new JsonRpcProvider(RPC, undefined, { staticNetwork: true });
-    try {
-      await provider.getNetwork();
-      reachable = true;
-    } catch {
-      return; // no EVM — test body short-circuits with a warning
-    }
+    // The flag asked for the integration run, so an unreachable EVM fails loudly rather than passing silently.
+    await provider.getNetwork();
 
     // NonceManager serializes nonce allocation so the setup deploys and the service's own
     // authorize/rollback transactions (all from account #0) can't race on the EVM's tx nonce.
@@ -98,11 +99,6 @@ describe("OnChainTokenService authorize -> rollback(revert) against a live FINP2
   }, 120000);
 
   test("authorize grants the venue allowance, rollback(quantity=0) revokes it to 0", async () => {
-    if (!reachable) {
-      console.warn(`No EVM reachable at ${RPC} — skipping authorize/rollback integration test.`);
-      return;
-    }
-
     const assetTerm = term(assetId, 0, AMOUNT); // AssetType.FinP2P = 0
     const settlementTerm = term("USD", 1, "100"); // AssetType.Fiat = 1
     const loan = emptyLoanTerms();
