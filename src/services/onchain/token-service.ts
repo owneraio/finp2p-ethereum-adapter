@@ -478,7 +478,9 @@ export class OnChainTokenService implements TokenService, EscrowService, CommonS
         this.execDetailsStore?.addExecutionContext(transactionReceipt.hash, exCtx.planId, exCtx.sequence);
       }
 
-      return successfulAuthorizeOperation();
+      // This adapter settles on ERC20, so it declares the erc20 allowance proof (K7: the skeleton no
+      // longer assumes a proof type; the service supplies it).
+      return successfulAuthorizeOperation({ type: "erc20" });
     } catch (e) {
       logger.error(`Error asset authorize: ${e}`);
       if (e instanceof EthereumTransactionError) {
