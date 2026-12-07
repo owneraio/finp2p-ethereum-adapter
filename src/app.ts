@@ -25,6 +25,7 @@ import {
 import { CommonServiceImpl as DirectCommonServiceImpl } from "./services/operations";
 import { registerIntegrations } from "./integrations/registry";
 import { AppConfig, FinP2PContractAppConfig, getNetworkRpcUrl } from "./config";
+import { venuesFromConfig } from "./swap-venues";
 
 export interface WorkflowsConfig {
   migration: workflows.MigrationConfig;
@@ -50,7 +51,7 @@ function registerFinP2PContractServices(
   }
   const proxiedNetworkAccountService = wrapWithWorkflowProxy(networkAccountService, workflowStorage, finP2PClient, 'createAccount', 'removeAccount');
   let planApprovalService = new PlanApprovalServiceImpl(contractConfig.orgId, pluginManager, contractConfig.finP2PClient);
-  const tokenService = new OnChainTokenService(contractConfig.finP2PContract, contractConfig.finP2PClient, contractConfig.execDetailsStore, contractConfig.proofProvider, pluginManager, contractConfig.defaultAssetStandard, contractConfig.swapVenue);
+  const tokenService = new OnChainTokenService(contractConfig.finP2PContract, contractConfig.finP2PClient, contractConfig.execDetailsStore, contractConfig.proofProvider, pluginManager, contractConfig.defaultAssetStandard, venuesFromConfig(contractConfig), contractConfig.reportCapabilities ?? false);
   const mappingService = new CredentialsMappingService(contractConfig.finP2PContract, walletResolutionMode);
   const mappingConfig = buildMappingConfig();
 
