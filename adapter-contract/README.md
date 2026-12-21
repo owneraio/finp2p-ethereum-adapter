@@ -6,6 +6,16 @@ token-standard plugin implements: the `TokenStandard` interface, the optional
 values plugins use (`successfulTokenOp` / `failedTokenOp`, `issuesByApi`, the
 `LegType` / `PrimaryType` / `Phase` / `ReleaseType` enums).
 
+The swap venue SPI (`SwapVenue`) crosses the 2 legs of a swap on 1 ledger with
+`venueAddress` and `swap()`. A venue can also offer the optional `register()`.
+It records 1 side ahead of the execution, after a check of the authorization of
+the giving party. `register()` and `swap()` never grant and never sign: the
+adapter or the party directs the authorization at `venueAddress` as its own
+step. A venue with `register()` still registers a missing side inside `swap()`,
+so an adapter written for 0.29.1 keeps working. A signed permit, for example a
+Permit2 `PermitSingle`, travels in `SwapIntent.permit`, and `register()`
+presents it.
+
 Owned and released from the adapter repository by its own tag pipeline
 (`adapter-contract-v*`), like `finp2p-contracts/`. Versioning: the
 major.minor line is shared with the platform (`0.29.x`); the patch version is
