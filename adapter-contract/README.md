@@ -6,15 +6,16 @@ token-standard plugin implements: the `TokenStandard` interface, the optional
 values plugins use (`successfulTokenOp` / `failedTokenOp`, `issuesByApi`, the
 `LegType` / `PrimaryType` / `Phase` / `ReleaseType` enums).
 
-The swap venue SPI (`SwapVenue`) crosses the 2 legs of a swap on 1 ledger with
-`venueAddress` and `swap()`. A venue can also offer the optional `register()`.
-It records 1 side ahead of the execution, after a check of the authorization of
-the giving party. `register()` and `swap()` never grant and never sign: the
-adapter or the party directs the authorization at `venueAddress` as its own
-step. A venue with `register()` still registers a missing side inside `swap()`,
-so an adapter written for 0.29.1 keeps working. A signed permit, for example a
-Permit2 `PermitSingle`, travels in `SwapIntent.permit`, and `register()`
-presents it.
+The swap venue SPI (`SwapVenue`) crosses the 2 legs of a swap on 1 ledger.
+A venue can offer the optional `register()`. Then each side has 2 calls.
+`register()` is the authorize step of 1 side. It records the whole deal of
+that side on the venue. Then it sends the authorization to the spender that
+the venue knows: an ERC20 `approve` for an allowance venue, or the ERC20
+allowance to Permit2 and the on-chain Permit2 approval for a Permit2 venue.
+`swap()` is the execution. It checks both registrations and both
+authorizations, then crosses both legs. It never registers and never
+approves, so a side that is not registered fails. A venue without
+`register()` keeps the 1-call `swap()`.
 
 Owned and released from the adapter repository by its own tag pipeline
 (`adapter-contract-v*`), like `finp2p-contracts/`. Versioning: the

@@ -45,25 +45,48 @@ export const failedSwap = (reason: string, preparedTransactionId?: string): Swap
  * A venue that crosses the 2 legs of a swap atomically, on 1 ledger.
  * wallet acts for give.party in every method. A venue may require that
  * wallet.signer is give.party. It then refuses a relaying wallet.
+ *
+ * A venue with register() splits a swap into 2 calls per side.
+ * register() is the authorize step: it records the deal of this side and
+ * gives the venue the authorization. swap() is the execution. No
+ * auto-approval: swap() of such a venue never approves. The approval lives
+ * inside register(), which the adapter calls as its own explicit step.
+ *
+ * A venue without register() keeps the 1-call swap() of 0.29.1.
  */
 export interface SwapVenue {
   /**
-   * The address at which give.party directs its authorization (or deposit):
-   * the ERC20 spender for an allowance venue, Permit2 for a Permit2 venue, a
-   * deposit account for a custodial venue. The authorization is an explicit
-   * step before register() or swap(), outside both. The adapter or the party
-   * runs it. Known at construction, so a plain readonly value.
+   * The address that the authorization of give.party names first: the ERC20
+   * spender for an allowance venue, Permit2 for a Permit2 venue, a deposit
+   * account for a custodial venue. Known at construction, so a plain
+   * readonly value.
+   *
+   * A venue with register() sends the authorization itself, inside
+   * register(). The venue knows its spender, so the adapter needs no
+   * spender. A venue without register() expects the authorization at this
+   * address before swap().
    */
   readonly venueAddress: string;
 
   /**
-   * Optional register part. Record this side (give against take) for
-   * intent.operationId ahead of the execution. Present intent.permit when the
-   * venue takes one. Check that the authorization of give.party covers
-   * give.amount, and record nothing when it does not. Move no funds, grant
-   * nothing, sign nothing. A side already registered on the same terms is a
-   * success that carries the registering transaction. A side registered on
-   * other terms, or an executed operationId, is a failure.
+   * Optional register part: everything of this side except the execution.
+   * The adapter calls it in the AUTHORIZE step, once per side.
+   *
+   * Part a: record the whole deal of this side on the venue (give against
+   * take, for intent.operationId).
+   *
+   * Part b: then give the venue the authorization to move give.amount of
+   * give.token from give.party. The venue knows its spender and sends the
+   * approval itself. An allowance venue sends 1 ERC20 approve to its swap
+   * contract. A Permit2 venue sends the ERC20 allowance to Permit2 and the
+   * on-chain Permit2 approval of its swap contract.
+   *
+   * The order is fixed: record the deal first, then approve. Move no funds.
+   *
+   * Retry-safe: a side already registered on the same terms is not sent
+   * again, and a retry completes a missing authorization. A success carries
+   * the registering transaction, the same one on every retry. A side
+   * registered on other terms, or an executed operationId, is a failure.
    */
   register?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<TokenOperationResult>;
 
@@ -71,16 +94,16 @@ export interface SwapVenue {
    * Settle this side of the swap. Synchronous contract: resolves only once
    * both legs have crossed, or fails when intent.deadline passes.
    *
+   * A venue with register(): swap() is the execution and takes the whole
+   * intent again. It checks the registered deal of both sides against the
+   * intent and checks both authorizations. Then it crosses both legs in 1
+   * transaction. If the counterparty already sent the execution, it reports
+   * that execution. If the counter side is not registered yet, it waits
+   * until intent.deadline. swap() never registers and never approves. A side
+   * that is not registered is a final failure: call register() first.
+   *
    * A venue without register(): submit this side and wait for the mirror
    * (bilateral venues), or settle in 1 transaction (AMM venues).
-   *
-   * A venue with register(): register this side first when it is not
-   * registered, so an adapter that never calls register() works unchanged.
-   * Then execute once the counter side is registered on mirrored terms. Else
-   * wait until intent.deadline.
-   *
-   * swap() never grants: the authorization of give.party is in place before
-   * the call.
    *
    * Implementations MUST be resumable and race-safe:
    * - decide from venue state: an executed operationId reports that
