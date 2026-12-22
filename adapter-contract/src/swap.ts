@@ -43,7 +43,8 @@ export const failedSwap = (reason: string, preparedTransactionId?: string): Swap
  * give.party. A venue may refuse a wallet whose signer is not give.party.
  *
  * With register(), a side takes 2 calls: register() records the deal and
- * approves, swap() executes. Without it, swap() is the only call.
+ * approves, then swap() executes or monitor() waits for the execution.
+ * Without it, swap() is the only call.
  */
 export interface SwapVenue {
   /**
@@ -80,6 +81,7 @@ export interface SwapVenue {
    * registered sides and both authorizations against the intent, then
    * crosses both legs, or reports the counterparty's execution. It never
    * registers and never approves. A side that is not registered fails.
+   * The side that must not execute calls monitor() instead.
    *
    * Implementations MUST be resumable and race-safe:
    * - if this side's leg is already recorded on-chain for the operationId
@@ -89,4 +91,12 @@ export interface SwapVenue {
    *   concurrently with mirrored intents is the normal single-operator flow.
    */
   swap(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
+
+  /**
+   * Optional observer side, with register(): wait until the registered deal
+   * is executed, and report that execution. Sends no transaction. Fails when
+   * intent.deadline passes: preparedTransactionId then marks this side as
+   * still registered, so the counterparty's swap() can still execute it.
+   */
+  monitor?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
 }
