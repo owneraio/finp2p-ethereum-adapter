@@ -7,11 +7,8 @@ export interface SwapSide {
 }
 
 /**
- * A signed authorization of give.party, for a venue that takes one, for
- * example a Permit2 PermitSingle or a Permit2 PermitWitnessTransferFrom. The
- * venue defines the signed message. It rebuilds the message from these
- * fields, from the intent and from its own config. The party or the adapter
- * signs it outside the SPI. register() or swap() presents it. It authorizes
+ * A signed authorization of give.party, for a venue that takes one (for
+ * example a Permit2 permit). The venue defines the signed message. It covers
  * its own give.party only, so mirrored() drops it.
  */
 export interface SwapPermit {
@@ -42,77 +39,54 @@ export const failedSwap = (reason: string, preparedTransactionId?: string): Swap
   ({ status: 'failure', reason, ...(preparedTransactionId ? { preparedTransactionId } : {}) });
 
 /**
- * A venue that crosses the 2 legs of a swap atomically, on 1 ledger.
- * wallet acts for give.party in every method. A venue may require that
- * wallet.signer is give.party. It then refuses a relaying wallet.
+ * A venue that crosses the 2 legs of a swap atomically. wallet acts for
+ * give.party. A venue may refuse a wallet whose signer is not give.party.
  *
- * A venue with register() splits a swap into 2 calls per side.
- * register() is the authorize step: it records the deal of this side and
- * gives the venue the authorization. swap() is the execution. No
- * auto-approval: swap() of such a venue never approves. The approval lives
- * inside register(), which the adapter calls as its own explicit step.
- *
- * A venue without register() keeps the 1-call swap() of 0.29.1.
+ * With register(), a side takes 2 calls: register() records the deal and
+ * approves, swap() executes. Without it, swap() is the only call.
  */
 export interface SwapVenue {
   /**
-   * The address that the authorization of give.party names first: the ERC20
-   * spender for an allowance venue, Permit2 for a Permit2 venue, a deposit
-   * account for a custodial venue. Known at construction, so a plain
-   * readonly value.
+   * The venue's funds-entry point: the address give.party must direct its
+   * authorization (or deposit) at before swap() — the ERC20 spender for
+   * allowance venues, Permit2 for permit-based ones, a deposit account for
+   * custodial venues. Known at construction (venues are built from their
+   * on-chain config), hence a plain readonly value.
    *
-   * A venue with register() sends the authorization itself, inside
-   * register(). The venue knows its spender, so the adapter needs no
-   * spender. A venue without register() expects the authorization at this
-   * address before swap().
+   * A venue with register() sends that authorization itself.
    */
   readonly venueAddress: string;
 
   /**
-   * Optional register part: everything of this side except the execution.
-   * The adapter calls it in the AUTHORIZE step, once per side.
+   * Optional authorize step of this side: everything except the execution.
+   * 1. Record the deal on the venue (give against take, for operationId).
+   * 2. Then approve the venue for give.amount of give.token. The venue knows
+   *    its spender: 1 ERC20 approve for an allowance venue, the ERC20
+   *    allowance to Permit2 plus the Permit2 approval for a Permit2 venue.
    *
-   * Part a: record the whole deal of this side on the venue (give against
-   * take, for intent.operationId).
-   *
-   * Part b: then give the venue the authorization to move give.amount of
-   * give.token from give.party. The venue knows its spender and sends the
-   * approval itself. An allowance venue sends 1 ERC20 approve to its swap
-   * contract. A Permit2 venue sends the ERC20 allowance to Permit2 and the
-   * on-chain Permit2 approval of its swap contract.
-   *
-   * The order is fixed: record the deal first, then approve. Move no funds.
-   *
-   * Retry-safe: a side already registered on the same terms is not sent
-   * again, and a retry completes a missing authorization. A success carries
-   * the registering transaction, the same one on every retry. A side
-   * registered on other terms, or an executed operationId, is a failure.
+   * Moves no funds. Retry-safe: it sends only what is missing and resolves
+   * with the same registering transaction. A side registered on other terms,
+   * or already executed, fails.
    */
   register?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<TokenOperationResult>;
 
   /**
-   * Settle this side of the swap. Synchronous contract: resolves only once
-   * both legs have crossed, or fails when intent.deadline passes.
+   * Settle the calling side of the swap. Synchronous contract: resolves only
+   * once both legs have crossed (AMM venues execute in a single transaction;
+   * bilateral venues submit this leg and wait for the counterparty's mirror),
+   * or fails when intent.deadline passes.
    *
-   * A venue with register(): swap() is the execution and takes the whole
-   * intent again. It checks the registered deal of both sides against the
-   * intent and checks both authorizations. Then it crosses both legs in 1
-   * transaction. If the counterparty already sent the execution, it reports
-   * that execution. If the counter side is not registered yet, it waits
-   * until intent.deadline. swap() never registers and never approves. A side
-   * that is not registered is a final failure: call register() first.
-   *
-   * A venue without register(): submit this side and wait for the mirror
-   * (bilateral venues), or settle in 1 transaction (AMM venues).
+   * A venue with register(): swap() is the execution only. It checks both
+   * registered sides and both authorizations against the intent, then
+   * crosses both legs, or reports the counterparty's execution. It never
+   * registers and never approves. A side that is not registered fails.
    *
    * Implementations MUST be resumable and race-safe:
-   * - decide from venue state: an executed operationId reports that
-   *   execution, and a side already recorded is not sent again (a retry
-   *   after a crash);
-   * - a submission or an execution that loses a race against the
-   *   counterparty's simultaneous call recovers from venue state. Both
-   *   parties call swap() at the same time with mirrored intents: that is the
-   *   normal flow.
+   * - if this side's leg is already recorded on-chain for the operationId
+   *   (e.g. a retry after a crash), resume waiting instead of resubmitting;
+   * - if the submission loses a race against the counterparty's simultaneous
+   *   call, recover by mirroring or waiting — both parties calling swap()
+   *   concurrently with mirrored intents is the normal single-operator flow.
    */
   swap(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
 }
