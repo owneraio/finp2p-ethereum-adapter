@@ -95,8 +95,8 @@ export interface SwapVenue {
   /**
    * Optional observer side, with register(): wait until the registered deal
    * is executed, and report that execution. Sends no transaction. Fails when
-   * intent.deadline passes: preparedTransactionId then marks this side as
-   * still registered, so the counterparty's swap() can still execute it.
+   * intent.deadline passes, with preparedTransactionId while the venue can
+   * still execute the registered deal.
    */
   monitor?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
 }
