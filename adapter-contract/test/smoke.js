@@ -25,6 +25,8 @@ assert.strictEqual(spi.supportsWhitelisting({ isWhitelisted: async () => true, w
 assert.deepStrictEqual(spi.executedSwap('tx-1', 42, 1700000000), { status: 'executed', transactionId: 'tx-1', blockNumber: 42, timestamp: 1700000000 });
 assert.deepStrictEqual(spi.failedSwap('nope'), { status: 'failure', reason: 'nope' });
 assert.deepStrictEqual(spi.failedSwap('timeout', 'tx-prep'), { status: 'failure', reason: 'timeout', preparedTransactionId: 'tx-prep' });
+assert.strictEqual(typeof spi.monitorSwap, 'function');
+assert.ok(new spi.SwapOutcomeUnknownError('op-1', 'no answer') instanceof Error);
 
 const intent = {
   operationId: 'op-1',

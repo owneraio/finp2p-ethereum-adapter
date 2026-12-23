@@ -9,8 +9,10 @@ values plugins use (`successfulTokenOp` / `failedTokenOp`, `issuesByApi`, the
 `SwapVenue` crosses the 2 legs of a swap on 1 ledger. A venue can offer the
 optional `register()`, the authorize step of 1 side: it records the deal on
 the venue, then approves the venue. `swap()` then only executes and never
-approves. The optional `monitor()` waits for that execution and sends
-nothing. A venue without `register()` keeps the 1-call `swap()`.
+approves. The optional `check()` reads the deal once and sends nothing:
+pending, the execution, or a failure. The observer side calls
+`monitorSwap()`, which repeats `check()` until an answer and stops on an
+`AbortSignal`. A venue without `register()` keeps the 1-call `swap()`.
 
 Owned and released from the adapter repository by its own tag pipeline
 (`adapter-contract-v*`), like `finp2p-contracts/`. Versioning: the

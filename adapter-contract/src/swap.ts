@@ -38,13 +38,19 @@ export const executedSwap = (transactionId: string, blockNumber: number, timesta
 export const failedSwap = (reason: string, preparedTransactionId?: string): SwapSubmission =>
   ({ status: 'failure', reason, ...(preparedTransactionId ? { preparedTransactionId } : {}) });
 
+/** An answer of check(): not executed yet, and the venue can still execute it. */
+export type SwapPending = { status: 'pending' };
+
+/** The answer of check(): pending, or the final submission. */
+export type SwapCheck = SwapSubmission | SwapPending;
+
 /**
  * A venue that crosses the 2 legs of a swap atomically. wallet acts for
  * give.party. A venue may refuse a wallet whose signer is not give.party.
  *
  * With register(), a side takes 2 calls: register() records the deal and
- * approves, then swap() executes or monitor() waits for the execution.
- * Without it, swap() is the only call.
+ * approves, then swap() executes, or monitorSwap() waits for the execution
+ * with check(). Without it, swap() is the only call.
  */
 export interface SwapVenue {
   /**
@@ -81,7 +87,7 @@ export interface SwapVenue {
    * registered sides and both authorizations against the intent, then
    * crosses both legs, or reports the counterparty's execution. It never
    * registers and never approves. A side that is not registered fails.
-   * The side that must not execute calls monitor() instead.
+   * The side that must not execute calls monitorSwap() instead.
    *
    * Implementations MUST be resumable and race-safe:
    * - if this side's leg is already recorded on-chain for the operationId
@@ -93,10 +99,86 @@ export interface SwapVenue {
   swap(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
 
   /**
-   * Optional observer side, with register(): wait until the registered deal
-   * is executed, and report that execution. Sends no transaction. Fails when
-   * intent.deadline passes, with preparedTransactionId while the venue can
-   * still execute the registered deal.
+   * Optional observer side, with register(): 1 read of the registered deal.
+   * Sends no transaction and is safe to repeat. Answers the execution once it
+   * is on chain, pending while the deal can still execute, else a failure.
+   * Once a block is stamped after the deadline (intent.deadline or the venue
+   * default), it never answers pending. A failure with preparedTransactionId
+   * means the deal stays live on the venue. A read that fails throws.
+   * monitorSwap() repeats it.
    */
-  monitor?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapSubmission>;
+  check?(wallet: TokenWallet, intent: SwapIntent, logger: Logger): Promise<SwapCheck>;
 }
+
+export interface MonitorSwapOptions {
+  /** Stops the wait: monitorSwap() rejects with signal.reason. */
+  signal: AbortSignal;
+  /** Time between 2 calls of check(). */
+  pollIntervalMs: number;
+  /**
+   * How long after intent.deadline check() may still throw or answer
+   * pending. Then monitorSwap() rejects with SwapOutcomeUnknownError.
+   * Default 60000. Without intent.deadline, only the signal stops it.
+   */
+  graceMs?: number;
+}
+
+/** monitorSwap() got no final answer from check() in time. The swap may have executed. */
+export class SwapOutcomeUnknownError extends Error {
+  constructor(readonly operationId: string, detail: string, readonly cause?: unknown) {
+    super(`swap ${operationId}: the outcome is unknown, ${detail}`);
+    this.name = 'SwapOutcomeUnknownError';
+  }
+}
+
+/**
+ * The observer side: calls venue.check() until it answers the execution or
+ * a failure, and returns that answer. Sends nothing. A check() that throws
+ * is logged and called again. Rejects when the venue has no check(), when
+ * the signal aborts, or with SwapOutcomeUnknownError after options.graceMs.
+ */
+export async function monitorSwap(
+  venue: SwapVenue, wallet: TokenWallet, intent: SwapIntent, logger: Logger, options: MonitorSwapOptions,
+): Promise<SwapSubmission> {
+  const { signal, pollIntervalMs, graceMs = 60_000 } = options;
+  if (!venue.check) {
+    throw new Error(`swap ${intent.operationId}: the venue ${venue.venueAddress} has no check()`);
+  }
+  let failing = false;
+  for (;;) {
+    signal.throwIfAborted();
+    let detail: string;
+    let cause: unknown;
+    try {
+      const answer = await venue.check(wallet, intent, logger);
+      if (answer.status !== 'pending') return answer;
+      failing = false;
+      detail = 'check() still answers pending';
+    } catch (e) {
+      cause = e;
+      detail = `check() still fails: ${messageOf(e)}`;
+      logger[failing ? 'debug' : 'warn'](`swap ${intent.operationId}: check() failed, calling it again: ${messageOf(e)}`);
+      failing = true;
+    }
+    if (intent.deadline !== undefined && Date.now() > intent.deadline * 1000 + graceMs) {
+      throw new SwapOutcomeUnknownError(intent.operationId, `${detail} ${graceMs} ms after the deadline`, cause);
+    }
+    await sleep(pollIntervalMs, signal);
+  }
+}
+
+const messageOf = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
